@@ -12,6 +12,9 @@ from .agreements import (
     split_terms, voice_source,
 )
 from .audio import normalize
+from .comparison import (
+    Comparison, DiffReview, ProposedAgreement, compare, interpret, proposed_version, review_changes,
+)
 from .pdf import extract_pdf
 from .providers import Client, api_key
 from .speech import OutputFormat, Transcript, transcribe
@@ -25,6 +28,7 @@ class Record:
     audio: bytes | None = None
     agreement: Agreement | None = None
     next_id: int = 1
+    comparison: Comparison | None = None
 
 
 # Bound memory even with five-minute WAVs. A note and its draft share one lifetime.
@@ -171,3 +175,76 @@ async def confirm_baseline(agreement_id: str, body: Confirmation) -> Agreement:
     confirmed = current.model_copy(update={"status": "confirmed"})
     lookup(agreement_id).agreement = confirmed
     return confirmed
+
+
+@router.post("/contracts/{agreement_id}/compare")
+async def compare_note(
+    agreement_id: str,
+    client: Client,
+    file: Annotated[UploadFile | None, File(description="A later voice note")] = None,
+    note_id: Annotated[str | None, Form(description="Existing transcribed voice note")] = None,
+    replace_revision: Annotated[int | None, Form(ge=1, description="Current diff revision to replace")] = None,
+) -> Comparison:
+    """Compare one new recording or saved note with confirmed V1. Reusing the note retains reviews."""
+    baseline = await get_agreement(agreement_id)
+    if baseline.status != "confirmed":
+        raise HTTPException(409, "Confirm V1 before comparing a new recording.")
+    if bool(file) == bool(note_id) or (note_id and note_id == baseline.source.note_id):
+        raise HTTPException(422, "Choose one new recording or a different voice note ID.")
+    record = lookup(agreement_id)
+    previous = record.comparison
+    if previous and previous.note.note_id == note_id:
+        return previous
+    if previous and replace_revision != previous.revision:
+        raise HTTPException(409, "To replace the current comparison, supply its revision in replace_revision.")
+    if file:
+        api_key("Adaption")
+        # Keep the active baseline when saving the upload into a full workspace.
+        records[agreement_id] = records.pop(agreement_id)
+        note = await upload_note(file, client, "transliterate", False)
+        note_id = note.note_id
+    source = lookup(note_id).source
+    if source.kind != "voice":
+        raise HTTPException(422, "Choose a transcribed voice note.")
+    try:
+        findings = await interpret(client, baseline, source)
+    except HTTPException as error:
+        # Reuse the transcript on retry, including when a provider times out.
+        raise HTTPException(error.status_code, {"message": error.detail, "note_id": note_id}) from error
+
+    # Only publish if the sources and current review survived both provider calls.
+    lookup(note_id)
+    current = lookup(agreement_id).comparison
+    if current is not previous:
+        if current and current.note.note_id == note_id:
+            return current
+        raise HTTPException(409, {"message": "Comparison changed. Reload before retrying.", "note_id": note_id})
+    revision = previous.revision + 1 if previous else 1
+    diff = compare(baseline, source, findings, record.next_id, revision)
+    # Keep the linked recording at least as recent as its comparison.
+    records[note_id] = records.pop(note_id)
+    record.next_id += sum(row.operation == "add" for row in diff.rows)
+    record.comparison = diff
+    return diff
+
+
+@router.get("/contracts/{agreement_id}/diff")
+async def get_diff(agreement_id: str) -> Comparison:
+    diff = lookup(agreement_id).comparison
+    if diff is None:
+        raise HTTPException(404, "Compare a voice note first.")
+    return diff
+
+
+@router.patch("/contracts/{agreement_id}/diff")
+async def review_diff(agreement_id: str, body: DiffReview) -> Comparison:
+    """Accept, edit or dismiss proposals together. An edit also accepts the revised text."""
+    updated = review_changes(await get_diff(agreement_id), body)
+    lookup(agreement_id).comparison = updated
+    return updated
+
+
+@router.get("/contracts/{agreement_id}/draft")
+async def get_proposed_agreement(agreement_id: str) -> ProposedAgreement:
+    """Preview V2. Pending changes appear unless they reverse an exclusion."""
+    return proposed_version(await get_diff(agreement_id))

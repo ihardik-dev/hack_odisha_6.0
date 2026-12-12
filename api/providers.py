@@ -51,7 +51,8 @@ async def request_json(client: httpx.AsyncClient, provider: str, method: str, ur
 
 
 async def structured_response(
-    client: httpx.AsyncClient, prompt: str, content: str, name: str, model: type[Result]
+    client: httpx.AsyncClient, prompt: str, content: str, name: str, model: type[Result],
+    *, reasoning_effort: str | None = None,
 ) -> Result:
     payload = {
         "model": os.getenv("ADAPTION_MODEL") or "qwen3.5-397b",
@@ -64,6 +65,8 @@ async def structured_response(
             "json_schema": {"name": name, "schema": model.model_json_schema(), "strict": True},
         },
     }
+    if reasoning_effort is not None:
+        payload["reasoning_effort"] = reasoning_effort
     result = await request_json(
         client, "Adaption", "POST", URL,
         headers={"Authorization": f"Bearer {api_key('Adaption')}"},
