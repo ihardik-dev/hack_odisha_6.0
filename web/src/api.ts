@@ -191,12 +191,19 @@ export interface AgreementVersion {
   changes?: VersionChanges | null;
 }
 
+export interface VersionSourceInfo {
+  version: number;
+  source: Source;
+  term_source_ids: Record<string, number[]>;
+}
+
 export interface VersionHistory {
   agreement_id: string;
   current_baseline_version: number | null;
   latest_approved_version: number | null;
   versions: AgreementVersion[];
   approvals: ApprovalInfo[];
+  sources?: Record<string, VersionSourceInfo>;
 }
 
 export interface ShareLinkResponse {

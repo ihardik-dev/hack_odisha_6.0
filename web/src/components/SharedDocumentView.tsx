@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { CheckCircle2, Download, ShieldCheck } from "lucide-react";
-import { CLAUSE_GROUPS, type AgreementVersion, type VersionDiffRow } from "../api";
+import { CLAUSE_GROUPS, type AgreementVersion, type Passage, type VersionDiffRow } from "../api";
 
 interface SharedDocumentViewProps {
   versionView: AgreementVersion;
@@ -10,6 +10,10 @@ interface SharedDocumentViewProps {
   canApprove?: boolean;
   approving?: boolean;
   onApprove?: () => void;
+  sourcePassages?: Passage[];
+  termSourceIds?: Record<string, number[]>;
+  highlightedSourceIds?: number[];
+  onSelectSourceIds?: (ids: number[]) => void;
   extraActions?: ReactNode;
   children?: ReactNode;
 }
@@ -48,6 +52,10 @@ export function SharedDocumentView({
   canApprove = false,
   approving = false,
   onApprove,
+  sourcePassages,
+  termSourceIds,
+  highlightedSourceIds = [],
+  onSelectSourceIds,
   extraActions,
   children,
 }: SharedDocumentViewProps) {
@@ -73,6 +81,27 @@ export function SharedDocumentView({
       : "Initial clauses";
   const visibleRows =
     changes && showUnchanged ? [...changedRows, ...unchangedRows] : changedRows;
+
+  function renderSourceChips(termId: string) {
+    const ids = termSourceIds?.[termId] ?? [];
+    if (ids.length === 0) return null;
+    return ids.map((id) => {
+      const passage = sourcePassages?.find((p) => p.id === id);
+      const label = passage?.page ? `S${id} · p.${passage.page}` : `S${id}`;
+      const isActive = highlightedSourceIds.includes(id);
+      return (
+        <button
+          key={id}
+          type="button"
+          className={`code-chip code-chip-btn${isActive ? " active" : ""}`}
+          onClick={() => onSelectSourceIds?.([id])}
+          title="Highlight source passage"
+        >
+          {label}
+        </button>
+      );
+    });
+  }
 
   return (
     <section className="card" aria-label={`Agreement V${versionView.version}`}>
@@ -191,6 +220,7 @@ export function SharedDocumentView({
                           {(row.after?.kind === "excluded" || row.before?.kind === "excluded") && (
                             <span className="pill pill-excluded">Excluded</span>
                           )}
+                          {row.operation !== "remove" && renderSourceChips(row.id)}
                         </div>
                       </div>
                       <div className="diff-lines">
@@ -254,6 +284,7 @@ export function SharedDocumentView({
                           <span className="code-chip">{term.id}</span>
                           {term.kind === "excluded" && <span className="pill pill-excluded">Excluded</span>}
                           {term.edited && <span className="pill">Edited</span>}
+                          {renderSourceChips(term.id)}
                         </div>
                         <p className="clause-text">{term.text}</p>
                       </div>

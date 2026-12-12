@@ -24,7 +24,7 @@ from .qa import AskQuestion, AskResponse, answer_agreement, answer_conversation
 from .sharing import (
     AgreementVersion, ApprovalRequest, ShareLinkResponse, ShareRequest, VersionHistory,
     active_baseline, attach_changes_for_view, build_approval_info, build_version_view,
-    draft_key_for, max_term_number, resolve_versions,
+    draft_key_for, max_term_number, resolve_version_sources, resolve_versions,
 )
 from .speech import OutputFormat, Transcript, transcribe
 
@@ -743,12 +743,16 @@ async def list_contract_versions(agreement_id: str) -> VersionHistory:
     versions, approvals, current_baseline, latest_approved = resolve_versions(
         record.agreement, raw_versions, raw_approvals, record.comparison,
     )
+    sources = resolve_version_sources(
+        record.agreement, raw_versions, record.comparison, versions,
+    )
     return VersionHistory(
         agreement_id=agreement_id,
         current_baseline_version=current_baseline,
         latest_approved_version=latest_approved,
         versions=versions,
         approvals=approvals,
+        sources=sources,
     )
 
 

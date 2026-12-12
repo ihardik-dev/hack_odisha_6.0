@@ -567,6 +567,7 @@ export function ComparisonWorkspace({
                                       {term.source === "note" ? "From update" : `From V${comparison.base_version}`}
                                     </span>
                                     {term.edited && <span className="pill">Edited</span>}
+                                    {term.source === "note" && renderPassageChips(term.source_ids)}
                                   </div>
                                   <p className="clause-text">{term.text}</p>
                                 </div>

@@ -509,6 +509,40 @@ describe("ScopeDiff Phase 6A (Part 3)", () => {
           latest_approved_version: 3,
           versions: [v1Approved, v2Approved, v3ApprovedEmptyDiff],
           approvals: [v1Approved.approval!, v2Approved.approval!, v3ApprovedEmptyDiff.approval!],
+          sources: {
+            "1": {
+              version: 1,
+              source: {
+                kind: "pdf",
+                note_id: null,
+                transcript: null,
+                passages: [
+                  { id: 1, text: "V1 PDF baseline terms on page 1.", page: 1, start_ms: null, end_ms: null },
+                ],
+              },
+              term_source_ids: { R1: [1], R2: [1], R3: [1] },
+            },
+            "2": {
+              version: 2,
+              source: {
+                kind: "voice",
+                note_id: "note-v2-src",
+                transcript: {
+                  note_id: "note-v2-src",
+                  transcript: "Enable UPI payments and deliver Jan 20.",
+                  duration_ms: 4000,
+                  format: "transliterate",
+                  playback: "Timed segments",
+                  segments: [{ start_ms: 0, end_ms: 4000, text: "Enable UPI payments and deliver Jan 20." }],
+                  english_translation: "Enable UPI payments and deliver Jan 20.",
+                },
+                passages: [
+                  { id: 1, text: "Enable UPI payments and deliver Jan 20.", page: null, start_ms: 0, end_ms: 4000 },
+                ],
+              },
+              term_source_ids: { R2: [1], R4: [1] },
+            },
+          },
         });
       }
       if (url === "/api/contracts/agr-hist/diff" || url === "/api/contracts/agr-hist/draft") {
@@ -536,7 +570,7 @@ describe("ScopeDiff Phase 6A (Part 3)", () => {
     // V3 selected last -> shows 0 changes vs V2 cleanly
     expect(await screen.findByText(/No clause edits, additions, or removals compared to V2/i)).toBeInTheDocument();
 
-    // Selecting V2 Approved immediately opens Changes vs V1 (3) with +, -, and kind-change badge
+    // Selecting V2 Approved immediately opens Changes vs V1 (3) with +, -, and kind-change badge + V2 Voice source rail
     await user.click(v2Chip);
     expect(await screen.findByRole("tab", { name: /Changes vs V1 \(3\)/i })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("+1 added")).toBeInTheDocument();
@@ -547,6 +581,13 @@ describe("ScopeDiff Phase 6A (Part 3)", () => {
     expect(screen.getByText("UPI payments enabled")).toBeInTheDocument();
     expect(screen.getByText("Old retainer INR 5000")).toBeInTheDocument();
     expect(screen.getByText("Delivery Jan 20")).toBeInTheDocument();
+    expect(screen.getByText("V2 Source Voice Note")).toBeInTheDocument();
+    expect(screen.getByText("Enable UPI payments and deliver Jan 20.")).toBeInTheDocument();
+
+    // Clicking source chip highlights V2 source passage
+    const s1Chips = screen.getAllByRole("button", { name: "S1" });
+    await user.click(s1Chips[0]);
+    expect(document.querySelector('[data-passage-id="1"]')).toHaveClass("highlighted");
 
     // Unchanged R1 clause is hidden initially until toggled open
     expect(screen.queryByText("Table booking included")).not.toBeInTheDocument();
@@ -557,5 +598,10 @@ describe("ScopeDiff Phase 6A (Part 3)", () => {
     await user.click(screen.getByRole("tab", { name: /Full Document \(3\)/i }));
     expect(screen.getByText("Included Scope")).toBeInTheDocument();
     expect(screen.getByText("Deadlines")).toBeInTheDocument();
+
+    // Switching to V1 Approved shows V1 PDF source passages
+    await user.click(screen.getByRole("tab", { name: /^V1\s+Approved/i }));
+    expect(await screen.findByText("V1 Source PDF")).toBeInTheDocument();
+    expect(screen.getByText("V1 PDF baseline terms on page 1.")).toBeInTheDocument();
   });
 });

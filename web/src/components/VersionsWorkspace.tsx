@@ -12,6 +12,7 @@ import {
   type VersionHistory,
 } from "../api";
 import { SharedDocumentView } from "./SharedDocumentView";
+import { SourceEvidenceRail } from "./SourceEvidenceRail";
 
 interface VersionsWorkspaceProps {
   agreement: Agreement;
@@ -33,6 +34,7 @@ export function VersionsWorkspace({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [highlightedPassages, setHighlightedPassages] = useState<number[]>([]);
 
   async function loadHistory(preferredVersion?: number) {
     setLoading(true);
@@ -62,6 +64,14 @@ export function VersionsWorkspace({
     history?.versions.find((v) => v.version === selectedVer) ??
     history?.versions[history.versions.length - 1] ??
     null;
+
+  const activeSourceInfo = currentView
+    ? history?.sources?.[String(currentView.version)] ?? null
+    : null;
+
+  useEffect(() => {
+    setHighlightedPassages([]);
+  }, [currentView?.version]);
 
   const canApproveSelected = Boolean(
     currentView &&
@@ -214,6 +224,10 @@ export function VersionsWorkspace({
             canApprove={canApproveSelected}
             approving={busy}
             onApprove={handleApprove}
+            sourcePassages={activeSourceInfo?.source.passages}
+            termSourceIds={activeSourceInfo?.term_source_ids}
+            highlightedSourceIds={highlightedPassages}
+            onSelectSourceIds={setHighlightedPassages}
             extraActions={
               <button type="button" className="btn btn-sm" disabled={busy} onClick={handleShare}>
                 <Share2 size={14} aria-hidden="true" />
@@ -256,7 +270,27 @@ export function VersionsWorkspace({
         )}
       </div>
 
-      <aside className="rail-sticky" aria-label="Approval history">
+      <aside className="rail-sticky" aria-label="Version provenance and approval history">
+        {activeSourceInfo && currentView && (
+          <SourceEvidenceRail
+            embedded
+            title={
+              activeSourceInfo.source.kind === "voice"
+                ? `V${currentView.version} Source Voice Note`
+                : activeSourceInfo.source.kind === "pdf"
+                  ? `V${currentView.version} Source PDF`
+                  : `V${currentView.version} Source Specifications`
+            }
+            sourceKind={activeSourceInfo.source.kind}
+            noteId={activeSourceInfo.source.note_id}
+            playbackLabel={activeSourceInfo.source.transcript?.playback}
+            durationMs={activeSourceInfo.source.transcript?.duration_ms}
+            passages={activeSourceInfo.source.passages}
+            highlightedIds={highlightedPassages}
+            rawTranscript={activeSourceInfo.source.transcript?.transcript ?? null}
+          />
+        )}
+
         <div className="card">
           <div className="card-header">
             <div className="row-wrap">

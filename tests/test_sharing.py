@@ -687,7 +687,18 @@ class VersionCommitDiffTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(by_ver[3]["changes"]["previous_version"], 2)
                 self.assertEqual((by_ver[3]["changes"]["added_count"], by_ver[3]["changes"]["modified_count"], by_ver[3]["changes"]["removed_count"]), (0, 1, 0))
 
-                # Legacy share link missing `changes` still hydrates diff dynamically when viewed
+                # Each version exposes its exact source in workspace history without misattributing carried-over V1 clauses to V2's source
+                sources = history["sources"]
+                self.assertEqual(sources["1"]["source"]["kind"], "manual")
+                self.assertEqual(set(sources["1"]["term_source_ids"].keys()), {"R1", "R2", "R3"})
+                self.assertEqual(sources["2"]["source"]["kind"], "manual")
+                self.assertIn("Switch payments to UPI", sources["2"]["source"]["passages"][0]["text"])
+                self.assertEqual(set(sources["2"]["term_source_ids"].keys()), {"R2", "R4"})
+                self.assertNotIn("R1", sources["2"]["term_source_ids"])
+                self.assertIn("Move launch to Jan 20", sources["3"]["source"]["passages"][0]["text"])
+                self.assertEqual(set(sources["3"]["term_source_ids"].keys()), {"R4"})
+
+                # Legacy share link missing `changes` still hydrates diff dynamically AND preserves privacy (no private source_ids/sources)
                 legacy_token = "legacy-tok-v2"
                 legacy_snap = dict(share_v2["version_view"])
                 legacy_snap.pop("changes", None)
@@ -698,4 +709,6 @@ class VersionCommitDiffTests(unittest.IsolatedAsyncioTestCase):
                 loaded_legacy = (await api_client.get(f"/api/share/{legacy_token}")).json()
                 self.assertEqual(loaded_legacy["version_view"]["changes"]["previous_version"], 1)
                 self.assertEqual(loaded_legacy["version_view"]["changes"]["modified_count"], 1)
+                self.assertNotIn("sources", loaded_legacy)
+                self.assertNotIn("source_ids", json.dumps(loaded_legacy["version_view"]))
 

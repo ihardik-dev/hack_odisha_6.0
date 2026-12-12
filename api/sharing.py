@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .agreements import Agreement, Term
+from .agreements import Agreement, Source, Term
 from .comparison import Comparison, proposed_version
 
 
@@ -54,12 +54,21 @@ class AgreementVersion(BaseModel):
     changes: VersionChanges | None = None
 
 
+class VersionSourceInfo(BaseModel):
+    """Workspace-only provenance for a version/draft (excluded from shared client views & PDFs)."""
+
+    version: int
+    source: Source
+    term_source_ids: dict[str, list[int]] = Field(default_factory=dict)
+
+
 class VersionHistory(BaseModel):
     agreement_id: str
     current_baseline_version: int | None
     latest_approved_version: int | None
     versions: list[AgreementVersion]
     approvals: list[ApprovalInfo]
+    sources: dict[int, VersionSourceInfo] = Field(default_factory=dict)
 
 
 class ApprovalRequest(BaseModel):
@@ -286,6 +295,59 @@ def resolve_versions(
         attach_changes_for_view(item, versions)
     current_baseline = latest_approved or confirmed_baseline
     return versions, approvals, current_baseline, latest_approved
+
+
+def resolve_version_sources(
+    agreement: Agreement,
+    raw_versions: list[dict[str, Any]],
+    comparison: Comparison | None,
+    versions: list[AgreementVersion],
+) -> dict[int, VersionSourceInfo]:
+    """Resolve source evidence and term->passage links per version for workspace inspection."""
+    entries: dict[int, tuple[Source, list[Term]]] = {}
+
+    for row in raw_versions:
+        snap = row.get("snapshot_json") or {}
+        ver = int(row.get("version") or snap.get("version") or 1)
+        src = Source.model_validate(snap["source"]) if snap.get("source") else agreement.source
+        terms = [Term.model_validate(t) for t in snap.get("terms", [])]
+        entries[ver] = (src, terms)
+
+    if agreement.version not in entries:
+        entries[agreement.version] = (agreement.source, list(agreement.terms))
+
+    if comparison is not None:
+        proposed = proposed_version(comparison)
+        if proposed.version not in entries:
+            draft_terms = [
+                Term(id=t.id, kind=t.kind, text=t.text, source_ids=t.source_ids, edited=t.edited)
+                for t in proposed.terms
+            ]
+            entries[proposed.version] = (comparison.note, draft_terms)
+
+    resolved: dict[int, VersionSourceInfo] = {}
+    for view in versions:
+        pair = entries.get(view.version)
+        if pair is None:
+            continue
+        source, raw_terms = pair
+        if view.changes is not None and view.changes.previous_version is not None:
+            scoped_ids = {
+                row.id for row in view.changes.rows if row.operation in {"add", "modify"}
+            }
+        else:
+            scoped_ids = {term.id for term in raw_terms}
+        term_source_ids = {
+            term.id: list(term.source_ids)
+            for term in raw_terms
+            if term.id in scoped_ids and term.source_ids
+        }
+        resolved[view.version] = VersionSourceInfo(
+            version=view.version,
+            source=source,
+            term_source_ids=term_source_ids,
+        )
+    return resolved
 
 
 def active_baseline(

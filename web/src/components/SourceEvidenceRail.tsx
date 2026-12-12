@@ -18,6 +18,7 @@ interface SourceEvidenceRailProps {
   passages: Passage[];
   highlightedIds?: number[];
   rawTranscript?: string | null;
+  embedded?: boolean;
 }
 
 export function SourceEvidenceRail({
@@ -29,6 +30,7 @@ export function SourceEvidenceRail({
   passages,
   highlightedIds = [],
   rawTranscript,
+  embedded = false,
 }: SourceEvidenceRailProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const clipEndSecRef = useRef<number | null>(null);
@@ -65,8 +67,10 @@ export function SourceEvidenceRail({
   const effectivePlayback: PlaybackKind =
     playbackLabel ?? (passages.some((p) => p.start_ms !== null) ? "Timed segments" : "Full note");
 
+  const Wrapper = embedded ? "div" : "aside";
+
   return (
-    <aside className="rail-sticky" aria-label={title}>
+    <Wrapper className={embedded ? "stack-md" : "rail-sticky"} aria-label={title}>
       {sourceKind === "voice" && noteId && (
         <div className="card">
           <div className="card-header">
@@ -162,6 +166,6 @@ export function SourceEvidenceRail({
           )}
         </div>
       </div>
-    </aside>
+    </Wrapper>
   );
 }
