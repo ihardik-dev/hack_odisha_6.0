@@ -62,18 +62,30 @@ describe("Notion-inspired layout, centered logo, and Product overview", () => {
     expect(startTabs).toHaveLength(2);
     expect(startTabs[0]).toHaveTextContent("Create an agreement");
     expect(startTabs[0]).toHaveClass("hero-pill-dark");
-    expect(startTabs[0]).toHaveAttribute("aria-selected", "true");
+    expect(startTabs[0]).toHaveAttribute("aria-selected", "false");
     expect(startTabs[1]).toHaveTextContent("Summarise a conversation");
     expect(startTabs[1]).toHaveClass("hero-pill-light");
     expect(startTabs[1]).toHaveAttribute("aria-selected", "false");
 
-    // Switching to Summarise keeps Create dark and Summarise light
+    // Pure landing Hero shows 3-step workflow strip and hides workspace forms until a pill is clicked
+    expect(screen.getByText("Voice, PDF, or typed specs")).toBeInTheDocument();
+    expect(screen.getByText("Git-style scope comparison")).toBeInTheDocument();
+    expect(screen.getByText("Versioned sign-off & Ask AI")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Create an agreement" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Summarise a conversation" })).not.toBeInTheDocument();
+
+    // Clicking Summarise opens conversation workspace, slides hero copy shut, and hides workflow strip
     await user.click(startTabs[1]);
     expect(startTabs[0]).toHaveClass("hero-pill-dark");
     expect(startTabs[0]).toHaveAttribute("aria-selected", "false");
     expect(startTabs[1]).toHaveClass("hero-pill-light");
     expect(startTabs[1]).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("heading", { name: "Summarise a conversation" })).toBeInTheDocument();
+    expect(screen.queryByText("Voice, PDF, or typed specs")).not.toBeInTheDocument();
+    expect(document.querySelector(".hero-copy-wrap")).toHaveClass("is-collapsed");
+    expect(
+      screen.queryByRole("heading", { name: "Turn client conversations into living agreements." }),
+    ).not.toBeInTheDocument();
   });
 
   it("collapses hero copy during an active draft, preserves draft across Product/logo navigation, and restores hero on reset", async () => {
@@ -100,6 +112,7 @@ describe("Notion-inspired layout, centered logo, and Product overview", () => {
 
     render(<App />);
 
+    await user.click(screen.getByRole("tab", { name: /^Create an agreement/i }));
     await user.click(screen.getByRole("tab", { name: /^Manual input/i }));
     await user.type(screen.getByLabelText("Agreed specifications"), "Deliver landing page.");
     await user.click(screen.getByRole("button", { name: /Create V1 draft/i }));
@@ -125,15 +138,15 @@ describe("Notion-inspired layout, centered logo, and Product overview", () => {
     await user.click(screen.getByRole("tab", { name: "All" }));
     expect(screen.getByText("9 capabilities")).toBeInTheDocument();
 
-    // Clicking centered Verbatim logo returns to workspace WITHOUT losing active draft
+    // Clicking centered Verbatim logo returns to pure Hero while preserving active draft in memory
     await user.click(screen.getByRole("button", { name: /Verbatim home/i }));
-    expect(screen.getByText("Agreement V1")).toBeInTheDocument();
-
-    // Clicking New agreement clears draft and restores Hero
-    await user.click(screen.getByRole("button", { name: /New agreement/i }));
     expect(
       screen.getByRole("heading", { name: "Turn client conversations into living agreements." }),
     ).toBeInTheDocument();
+
+    // Re-entering Create an agreement resumes the preserved active draft
+    await user.click(screen.getByRole("tab", { name: /^Create an agreement/i }));
+    expect(screen.getByText("Agreement V1")).toBeInTheDocument();
   });
 
   it("jumps from Product capability cards directly to the selected workflow", async () => {

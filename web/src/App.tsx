@@ -36,6 +36,35 @@ const WORKFLOW_ACTIONS: Array<{
   { id: "conversation", label: "Summarise a conversation", tone: "light", icon: MessageSquareText },
 ];
 
+const LANDING_STEPS: Array<{
+  step: string;
+  label: string;
+  title: string;
+  description: string;
+}> = [
+  {
+    step: "01",
+    label: "Capture",
+    title: "Voice, PDF, or typed specs",
+    description:
+      "Transcribe English, Hindi, or Hinglish recordings, extract contract PDFs with page numbers, or paste specifications directly.",
+  },
+  {
+    step: "02",
+    label: "Diff",
+    title: "Git-style scope comparison",
+    description:
+      "Compare later recordings or documents against your V1 baseline with + / − diffs while holding side remarks separate.",
+  },
+  {
+    step: "03",
+    label: "Approve",
+    title: "Versioned sign-off & Ask AI",
+    description:
+      "Share V1/V2/V3 links for one-action client approval, download labeled PDFs, and verify answers with clickable citations.",
+  },
+];
+
 function parseShareToken(pathname: string): string | null {
   const match = pathname.match(/^\/share\/([^/]+)\/?$/);
   return match ? decodeURIComponent(match[1]) : null;
@@ -58,6 +87,7 @@ export function App() {
   const [handoffLoading, setHandoffLoading] = useState(false);
   const [showSavedAgreements, setShowSavedAgreements] = useState(false);
   const [showProduct, setShowProduct] = useState(false);
+  const [workspaceEntered, setWorkspaceEntered] = useState(false);
 
   useEffect(() => {
     function handlePopState() {
@@ -181,7 +211,7 @@ export function App() {
     latestApprovedVersion ?? 0,
   ].join(":");
 
-  const hasActiveWorkflow = section === "agreement" ? agreement !== null : analysis !== null;
+  const isLandingHero = !workspaceEntered;
 
   return (
     <div>
@@ -205,6 +235,7 @@ export function App() {
             onClick={() => {
               setShowProduct(false);
               setShowSavedAgreements(false);
+              setWorkspaceEntered(false);
             }}
           >
             <span className="brand-wordmark">Verbatim</span>
@@ -229,25 +260,34 @@ export function App() {
           <ProductOverview
             onSelectWorkflow={(target) => {
               setSection(target);
+              setWorkspaceEntered(true);
               setShowProduct(false);
             }}
           />
         ) : (
           <>
-            <section className={`hero${hasActiveWorkflow ? " hero-compact" : ""}`} aria-label="Overview">
-              {!hasActiveWorkflow && (
-                <div className="hero-copy">
-                  <h1 className="hero-title">Turn client conversations into living agreements.</h1>
-                  <p className="hero-subtitle">
-                    Capture voice notes, compare scope changes like code, and get versioned client approval—backed by audio and page citations.
-                  </p>
+            <section
+              className={`hero${isLandingHero ? " hero-landing" : " hero-compact"}`}
+              aria-label="Overview"
+            >
+              <div
+                className={`hero-copy-wrap${isLandingHero ? "" : " is-collapsed"}`}
+                aria-hidden={!isLandingHero}
+              >
+                <div className="hero-copy-inner">
+                  <div className="hero-copy">
+                    <h1 className="hero-title">Turn client conversations into living agreements.</h1>
+                    <p className="hero-subtitle">
+                      Capture voice notes, compare scope changes like code, and get versioned client approval—backed by audio and page citations.
+                    </p>
+                  </div>
                 </div>
-              )}
+              </div>
 
               <div className="hero-actions" role="tablist" aria-label="Start workflow">
                 {WORKFLOW_ACTIONS.map((action) => {
                   const Icon = action.icon;
-                  const isActive = section === action.id;
+                  const isActive = workspaceEntered && section === action.id;
                   return (
                     <button
                       key={action.id}
@@ -255,7 +295,10 @@ export function App() {
                       role="tab"
                       aria-selected={isActive}
                       className={`hero-pill hero-pill-${action.tone}${isActive ? " active" : ""}`}
-                      onClick={() => setSection(action.id)}
+                      onClick={() => {
+                        setSection(action.id);
+                        setWorkspaceEntered(true);
+                      }}
                     >
                       <Icon size={16} aria-hidden="true" />
                       <span>{action.label}</span>
@@ -263,8 +306,27 @@ export function App() {
                   );
                 })}
               </div>
+
+              {isLandingHero && (
+                <div className="workflow-strip" aria-label="How Verbatim works">
+                  {LANDING_STEPS.map((item) => (
+                    <article key={item.step} className="workflow-step-card">
+                      <div className="workflow-step-head">
+                        <span className="code-chip">{item.step}</span>
+                        <span className="section-label" style={{ margin: 0 }}>
+                          {item.label}
+                        </span>
+                      </div>
+                      <h2 className="workflow-step-title">{item.title}</h2>
+                      <p className="workflow-step-desc">{item.description}</p>
+                    </article>
+                  ))}
+                </div>
+              )}
             </section>
 
+        {!isLandingHero && (
+          <div className="workspace-stage">
         {handoffLoading && (
           <div className="alert alert-info" style={{ marginBottom: "16px" }}>
             <span>Creating V1 draft from your analysed voice note…</span>
@@ -409,6 +471,8 @@ export function App() {
             />
         )}
           </>
+        )}
+          </div>
         )}
           </>
         )}

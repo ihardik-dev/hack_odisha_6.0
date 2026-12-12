@@ -93,12 +93,11 @@ describe("ScopeDiff Phase 6A (Part 1)", () => {
 
     render(<App />);
     expect(screen.queryByText("Workspace ready")).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /^Create an agreement/i })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: /^Summarise a conversation/i })).toHaveAttribute("aria-selected", "false");
     const workflowTabs = screen.getAllByRole("tab");
     expect(workflowTabs[0]).toHaveTextContent(/Create an agreement/i);
     expect(workflowTabs[1]).toHaveTextContent(/Summarise a conversation/i);
     await user.click(screen.getByRole("tab", { name: /^Summarise a conversation/i }));
+    expect(screen.getByRole("tab", { name: /^Summarise a conversation/i })).toHaveAttribute("aria-selected", "true");
     const audioInput = screen.getByLabelText("Audio file");
     const wav = new File([new Uint8Array([1, 2, 3])], "note.wav", { type: "audio/wav" });
     await user.upload(audioInput, wav);
