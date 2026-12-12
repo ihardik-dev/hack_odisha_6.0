@@ -52,7 +52,7 @@ async def request_json(client: httpx.AsyncClient, provider: str, method: str, ur
 
 async def structured_response(
     client: httpx.AsyncClient, prompt: str, content: str, name: str, model: type[Result],
-    *, reasoning_effort: str | None = None,
+    *, reasoning_effort: str | None = "none",
 ) -> Result:
     payload = {
         "model": os.getenv("ADAPTION_MODEL") or "qwen3.5-397b",
