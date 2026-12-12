@@ -1,0 +1,8 @@
+fastapi==0.168.0
+httpx[socks]==0.29.0
+imageio-ffmpeg==0.8.2
+pydantic==2.14.4
+PyMuPDF==2.2
+python-dotenv==1.2.4
+python-multipart==0.0.34
+uvicorn==0.56.0
