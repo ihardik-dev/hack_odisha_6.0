@@ -145,3 +145,35 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
             f"/api/contracts/{result.json()['id']}/confirm", json={"revision": 1},
         )
         self.assertEqual(response.status_code, 422)
+
+    async def test_list_agreements_excludes_notes_orders_latest_and_validates_limit(self):
+        # Standalone conversation note without an agreement must not appear in /api/contracts
+        note_res = await self.client.post("/api/transcribe", files=recording())
+        self.assertEqual(note_res.status_code, 200)
+
+        first = (await self.client.post("/api/contracts/create", data={"text": self.text})).json()
+        second = (await self.client.post("/api/contracts/create", data={"text": self.text})).json()
+        await self.client.post(f"/api/contracts/{second['id']}/confirm", json={"revision": 1})
+        await self.client.post(
+            f"/api/contracts/{second['id']}/approve",
+            json={"version": 1, "revision": 1, "decision": "approved"},
+        )
+
+        listed = await self.client.get("/api/contracts")
+        self.assertEqual(listed.status_code, 200)
+        items = listed.json()
+        self.assertEqual([item["id"] for item in items], [second["id"], first["id"]])
+        self.assertNotIn(note_res.json()["note_id"], [item["id"] for item in items])
+        self.assertEqual(items[0]["approved_version"], 1)
+        self.assertEqual(items[0]["status"], "confirmed")
+        self.assertEqual(items[1]["approved_version"], None)
+        self.assertEqual(items[1]["status"], "draft")
+        self.assertGreaterEqual(items[0]["term_count"], 1)
+        self.assertTrue(items[0]["preview"])
+
+        # Limit bounds & clamping
+        self.assertEqual((await self.client.get("/api/contracts?limit=0")).status_code, 422)
+        self.assertEqual((await self.client.get("/api/contracts?limit=101")).status_code, 422)
+        limited = await self.client.get("/api/contracts?limit=1")
+        self.assertEqual(limited.status_code, 200)
+        self.assertEqual([item["id"] for item in limited.json()], [second["id"]])

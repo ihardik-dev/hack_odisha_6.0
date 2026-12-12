@@ -343,6 +343,22 @@ function buildSourceFormData(input: SourceInput): FormData {
   return form;
 }
 
+export interface AgreementSummary {
+  id: string;
+  status: Agreement["status"];
+  version: number;
+  latest_version: number;
+  approved_version: number | null;
+  source_kind: Source["kind"];
+  preview: string;
+  term_count: number;
+  updated_at: string | null;
+}
+
+export async function listAgreements(limit = 50): Promise<AgreementSummary[]> {
+  return requestJson<AgreementSummary[]>(`/api/contracts?limit=${limit}`);
+}
+
 export async function createAgreement(input: SourceInput): Promise<Agreement> {
   return requestJson<Agreement>("/api/contracts/create", {
     method: "POST",

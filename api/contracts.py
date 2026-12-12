@@ -203,6 +203,81 @@ async def create_agreement(
     return await draft(client, await _resolve_source(client, file, text, note_id))
 
 
+class AgreementSummary(BaseModel):
+    id: str
+    status: str
+    version: int
+    latest_version: int
+    approved_version: int | None = None
+    source_kind: str
+    preview: str
+    term_count: int
+    updated_at: str | None = None
+
+
+def _summarize_agreement(
+    agreement: Agreement,
+    source: Source,
+    latest_version: int | None = None,
+    approved_version: int | None = None,
+    updated_at: datetime | str | None = None,
+) -> AgreementSummary:
+    preview = (
+        agreement.terms[0].text
+        if agreement.terms
+        else (source.passages[0].text if source.passages else "Empty agreement")
+    )
+    iso_updated = updated_at.isoformat() if isinstance(updated_at, datetime) else updated_at
+    return AgreementSummary(
+        id=agreement.id,
+        status=agreement.status,
+        version=agreement.version,
+        latest_version=latest_version or agreement.version,
+        approved_version=approved_version,
+        source_kind=source.kind,
+        preview=preview,
+        term_count=len(agreement.terms),
+        updated_at=iso_updated,
+    )
+
+
+@router.get("/contracts")
+async def list_agreements(
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[AgreementSummary]:
+    """List saved agreements ordered by most recently updated."""
+    if db.db_enabled():
+        rows = await asyncio.to_thread(db.list_agreements, limit)
+        return [
+            _summarize_agreement(
+                agreement=Agreement.model_validate(row["agreement_json"]),
+                source=Source.model_validate(row["source_json"]),
+                latest_version=row["latest_version"],
+                approved_version=row["approved_version"],
+                updated_at=row["updated_at"],
+            )
+            for row in rows
+        ]
+    summaries: list[AgreementSummary] = []
+    for record in reversed(list(records.values())):
+        if record.agreement is None:
+            continue
+        versions, _, latest_approved, _ = resolve_versions(
+            record.agreement, record.versions, record.approvals, record.comparison,
+        )
+        summaries.append(
+            _summarize_agreement(
+                agreement=record.agreement,
+                source=record.source,
+                latest_version=max((v.version for v in versions), default=record.agreement.version),
+                approved_version=latest_approved,
+            )
+        )
+        if len(summaries) >= limit:
+            break
+    return summaries
+
+
 @router.get("/contracts/{agreement_id}")
 async def get_agreement(agreement_id: str) -> Agreement:
     agreement = (await lookup(agreement_id)).agreement

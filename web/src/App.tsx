@@ -3,6 +3,7 @@ import { FileCheck2, GitCompare, History, MessageSquareQuote, MessageSquareText 
 import {
   ApiError,
   createAgreement,
+  getAgreement,
   getDiff,
   getProposedDraft,
   listVersions,
@@ -17,6 +18,7 @@ import { AskAiPanel } from "./components/AskAiPanel";
 import { ComparisonWorkspace } from "./components/ComparisonWorkspace";
 import { ConversationWorkspace } from "./components/ConversationWorkspace";
 import { CreateAgreementPanel } from "./components/CreateAgreementPanel";
+import { SavedAgreementsPanel } from "./components/SavedAgreementsPanel";
 import { ShareViewer } from "./components/ShareViewer";
 import { VersionsWorkspace } from "./components/VersionsWorkspace";
 
@@ -43,6 +45,7 @@ export function App() {
   const [latestApprovedVersion, setLatestApprovedVersion] = useState<number | null>(null);
   const [handoffError, setHandoffError] = useState<string | null>(null);
   const [handoffLoading, setHandoffLoading] = useState(false);
+  const [showSavedAgreements, setShowSavedAgreements] = useState(false);
 
   useEffect(() => {
     function handlePopState() {
@@ -132,6 +135,14 @@ export function App() {
     setOpenedFromWorkspace(true);
     setShareToken(token);
     window.history.pushState({}, "", `/share/${encodeURIComponent(token)}`);
+  }
+
+  async function handleOpenSavedAgreement(agreementId: string) {
+    const loaded = await getAgreement(agreementId);
+    await hydrateAgreementState(loaded);
+    setShowSavedAgreements(false);
+    setHandoffError(null);
+    setSection("agreement");
   }
 
   function closeShareView() {
@@ -233,7 +244,16 @@ export function App() {
             onAnalyzed={setAnalysis}
             onCreateAgreementFromNote={handleCreateAgreementFromNote}
           />
-        ) : agreement ? (
+        ) : (
+          <>
+            {showSavedAgreements && (
+              <SavedAgreementsPanel
+                activeAgreementId={agreement?.id ?? null}
+                onOpen={handleOpenSavedAgreement}
+                onClose={() => setShowSavedAgreements(false)}
+              />
+            )}
+            {agreement ? (
           <div>
             <div className="subtabs" role="tablist" aria-label="Agreement stage">
               <button
@@ -326,17 +346,22 @@ export function App() {
                   setHandoffError(null);
                 }}
                 onOpenCompare={openCompareTab}
+                onOpenSaved={() => setShowSavedAgreements((prev) => !prev)}
               />
             )}
           </div>
         ) : (
-          <CreateAgreementPanel
-            existingNote={analysis}
-            onCreated={(created) => {
-              setHandoffError(null);
-              void hydrateAgreementState(created);
-            }}
-          />
+            <CreateAgreementPanel
+              existingNote={analysis}
+              onCreated={(created) => {
+                setHandoffError(null);
+                setShowSavedAgreements(false);
+                void hydrateAgreementState(created);
+              }}
+              onOpenSaved={() => setShowSavedAgreements((prev) => !prev)}
+            />
+        )}
+          </>
         )}
       </main>
     </div>

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { CheckCircle2, Edit3, Lock, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { CheckCircle2, Edit3, FolderOpen, Lock, Plus, RefreshCw, Trash2 } from "lucide-react";
 import {
   ApiError,
   CLAUSE_GROUPS,
@@ -18,6 +18,7 @@ interface AgreementEditorProps {
   onUpdated: (agreement: Agreement) => void;
   onReset: () => void;
   onOpenCompare?: () => void;
+  onOpenSaved?: () => void;
 }
 
 export function AgreementEditor({
@@ -26,6 +27,7 @@ export function AgreementEditor({
   onUpdated,
   onReset,
   onOpenCompare,
+  onOpenSaved,
 }: AgreementEditorProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editKind, setEditKind] = useState<TermKind>("included");
@@ -329,6 +331,12 @@ export function AgreementEditor({
                 >
                   <Plus size={14} aria-hidden="true" />
                   Add clause
+                </button>
+              )}
+              {onOpenSaved && (
+                <button type="button" className="btn btn-sm" onClick={onOpenSaved}>
+                  <FolderOpen size={14} aria-hidden="true" />
+                  Saved agreements
                 </button>
               )}
               <button type="button" className="btn btn-sm" onClick={onReset}>

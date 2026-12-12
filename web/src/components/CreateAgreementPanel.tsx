@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FolderOpen } from "lucide-react";
 import {
   ApiError,
   createAgreement,
@@ -11,9 +12,14 @@ import { SourceInputTabs } from "./SourceInputTabs";
 interface CreateAgreementPanelProps {
   existingNote: Analysis | null;
   onCreated: (agreement: Agreement) => void;
+  onOpenSaved?: () => void;
 }
 
-export function CreateAgreementPanel({ existingNote, onCreated }: CreateAgreementPanelProps) {
+export function CreateAgreementPanel({
+  existingNote,
+  onCreated,
+  onOpenSaved,
+}: CreateAgreementPanelProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,6 +47,12 @@ export function CreateAgreementPanel({ existingNote, onCreated }: CreateAgreemen
               Start V1 from a voice note, contract PDF, or typed specifications. You can edit every clause before confirming the baseline.
             </p>
           </div>
+          {onOpenSaved && (
+            <button type="button" className="btn btn-sm" onClick={onOpenSaved}>
+              <FolderOpen size={14} aria-hidden="true" />
+              Saved agreements
+            </button>
+          )}
         </div>
 
         <div className="card-body">

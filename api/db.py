@@ -192,6 +192,33 @@ def get_record(key: str) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
+def list_agreements(limit: int = 50) -> list[dict[str, Any]]:
+    """Return saved agreements ordered by most recently updated."""
+    if limit < 1:
+        raise ValueError("limit must be >= 1")
+    with psycopg.connect(pooled_dsn(), row_factory=dict_row, connect_timeout=10) as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                r.id,
+                r.source_json,
+                r.agreement_json,
+                r.updated_at,
+                COALESCE(MAX(v.version), (r.agreement_json->>'version')::int, 1) AS latest_version,
+                MAX(CASE WHEN a.decision = 'approved' THEN a.version END) AS approved_version
+            FROM records r
+            LEFT JOIN agreement_versions v ON v.agreement_id = r.id
+            LEFT JOIN approval_records a ON a.agreement_id = r.id
+            WHERE r.agreement_json IS NOT NULL
+            GROUP BY r.id, r.source_json, r.agreement_json, r.updated_at
+            ORDER BY r.updated_at DESC
+            LIMIT %s
+            """,
+            (limit,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def save_version(
     agreement_id: str,
     version: int,
@@ -482,3 +509,30 @@ def get_share_link(token: str) -> dict[str, Any] | None:
             (token,),
         ).fetchone()
     return dict(row) if row else None
+
+
+def list_agreements(limit: int = 50) -> list[dict[str, Any]]:
+    """Return saved agreements ordered by most recently updated."""
+    if limit < 1:
+        raise ValueError("limit must be >= 1")
+    with psycopg.connect(pooled_dsn(), row_factory=dict_row, connect_timeout=10) as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                r.id,
+                r.source_json,
+                r.agreement_json,
+                r.updated_at,
+                COALESCE(MAX(v.version), (r.agreement_json->>'version')::int, 1) AS latest_version,
+                MAX(CASE WHEN a.decision = 'approved' THEN a.version END) AS approved_version
+            FROM records r
+            LEFT JOIN agreement_versions v ON v.agreement_id = r.id
+            LEFT JOIN approval_records a ON a.agreement_id = r.id
+            WHERE r.agreement_json IS NOT NULL
+            GROUP BY r.id, r.source_json, r.agreement_json, r.updated_at
+            ORDER BY r.updated_at DESC
+            LIMIT %s
+            """,
+            (limit,),
+        ).fetchall()
+    return [dict(row) for row in rows]
