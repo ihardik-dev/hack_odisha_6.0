@@ -56,7 +56,7 @@ export function CreateAgreementPanel({
         <section className="card">
         <div className="card-header">
           <div>
-            <h1 className="page-title">Create an agreement</h1>
+            <h2 className="page-title">Create an agreement</h2>
             <p className="page-subtitle">
               Start V1 from a voice note, contract PDF, or typed specifications. You can edit every clause before confirming the baseline.
             </p>

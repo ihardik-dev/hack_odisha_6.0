@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FileCheck2, GitCompare, History, MessageSquareQuote, MessageSquareText } from "lucide-react";
+import { FileCheck2, GitCompare, History, MessageSquareQuote, MessageSquareText, type LucideIcon } from "lucide-react";
 import {
   ApiError,
   createAgreement,
@@ -18,12 +18,23 @@ import { AskAiPanel } from "./components/AskAiPanel";
 import { ComparisonWorkspace } from "./components/ComparisonWorkspace";
 import { ConversationWorkspace } from "./components/ConversationWorkspace";
 import { CreateAgreementPanel } from "./components/CreateAgreementPanel";
+import { ProductOverview } from "./components/ProductOverview";
 import { SavedAgreementsPanel } from "./components/SavedAgreementsPanel";
 import { ShareViewer } from "./components/ShareViewer";
 import { VersionsWorkspace } from "./components/VersionsWorkspace";
 
 type AppSection = "conversation" | "agreement";
 type AgreementTab = "baseline" | "compare" | "versions" | "ask";
+
+const WORKFLOW_ACTIONS: Array<{
+  id: AppSection;
+  label: string;
+  tone: "dark" | "light";
+  icon: LucideIcon;
+}> = [
+  { id: "agreement", label: "Create an agreement", tone: "dark", icon: FileCheck2 },
+  { id: "conversation", label: "Summarise a conversation", tone: "light", icon: MessageSquareText },
+];
 
 function parseShareToken(pathname: string): string | null {
   const match = pathname.match(/^\/share\/([^/]+)\/?$/);
@@ -46,6 +57,7 @@ export function App() {
   const [handoffError, setHandoffError] = useState<string | null>(null);
   const [handoffLoading, setHandoffLoading] = useState(false);
   const [showSavedAgreements, setShowSavedAgreements] = useState(false);
+  const [showProduct, setShowProduct] = useState(false);
 
   useEffect(() => {
     function handlePopState() {
@@ -169,51 +181,90 @@ export function App() {
     latestApprovedVersion ?? 0,
   ].join(":");
 
+  const hasActiveWorkflow = section === "agreement" ? agreement !== null : analysis !== null;
+
   return (
     <div>
       <header className="topbar">
         <div className="topbar-inner">
-          <div className="brand">
+          <nav className="topbar-nav" aria-label="Primary">
+            <button
+              type="button"
+              className={`topbar-nav-link${showProduct ? " active" : ""}`}
+              aria-pressed={showProduct}
+              onClick={() => setShowProduct((prev) => !prev)}
+            >
+              Product
+            </button>
+          </nav>
+
+          <button
+            type="button"
+            className="brand brand-btn"
+            aria-label="ScopeDiff home"
+            onClick={() => {
+              setShowProduct(false);
+              setShowSavedAgreements(false);
+            }}
+          >
             <span className="brand-mark" aria-hidden="true">SD</span>
             <span>ScopeDiff</span>
+          </button>
+
+          <div className="topbar-right">
+            {showProduct && (
+              <button
+                type="button"
+                className="topbar-nav-link"
+                onClick={() => setShowProduct(false)}
+              >
+                Back to workspace
+              </button>
+            )}
           </div>
         </div>
       </header>
 
       <main className="shell">
-        <div className="entry-switcher" role="tablist" aria-label="Start workflow">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={section === "agreement"}
-            className={`entry-card${section === "agreement" ? " active" : ""}`}
-            onClick={() => setSection("agreement")}
-          >
-            <span className="entry-card-title">
-              <FileCheck2 size={16} aria-hidden="true" />
-              Create an agreement
-            </span>
-            <span className="entry-card-desc">
-              Draft V1 from a voice note, contract PDF, or typed terms and confirm your baseline.
-            </span>
-          </button>
+        {showProduct ? (
+          <ProductOverview
+            onSelectWorkflow={(target) => {
+              setSection(target);
+              setShowProduct(false);
+            }}
+          />
+        ) : (
+          <>
+            <section className={`hero${hasActiveWorkflow ? " hero-compact" : ""}`} aria-label="Overview">
+              {!hasActiveWorkflow && (
+                <div className="hero-copy">
+                  <h1 className="hero-title">Turn client conversations into living agreements.</h1>
+                  <p className="hero-subtitle">
+                    Capture voice notes, compare scope changes like code, and get versioned client approval—backed by audio and page citations.
+                  </p>
+                </div>
+              )}
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={section === "conversation"}
-            className={`entry-card${section === "conversation" ? " active" : ""}`}
-            onClick={() => setSection("conversation")}
-          >
-            <span className="entry-card-title">
-              <MessageSquareText size={16} aria-hidden="true" />
-              Summarise a conversation
-            </span>
-            <span className="entry-card-desc">
-              Transcribe a voice note, review decisions &amp; open questions, and keep playback linked.
-            </span>
-          </button>
-        </div>
+              <div className="hero-actions" role="tablist" aria-label="Start workflow">
+                {WORKFLOW_ACTIONS.map((action) => {
+                  const Icon = action.icon;
+                  const isActive = section === action.id;
+                  return (
+                    <button
+                      key={action.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      className={`hero-pill hero-pill-${action.tone}${isActive ? " active" : ""}`}
+                      onClick={() => setSection(action.id)}
+                    >
+                      <Icon size={16} aria-hidden="true" />
+                      <span>{action.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
 
         {handoffLoading && (
           <div className="alert alert-info" style={{ marginBottom: "16px" }}>
@@ -357,6 +408,8 @@ export function App() {
               }}
               onOpenSaved={() => setShowSavedAgreements((prev) => !prev)}
             />
+        )}
+          </>
         )}
           </>
         )}

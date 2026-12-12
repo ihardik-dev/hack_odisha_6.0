@@ -81,7 +81,7 @@ export function ConversationWorkspace({
         <section className="card">
           <div className="card-header">
             <div>
-              <h1 className="page-title">Summarise a conversation</h1>
+              <h2 className="page-title">Summarise a conversation</h2>
               <p className="page-subtitle">
                 Upload or record a voice note in English, Hindi, or Hinglish. Normal conversations stay private and never auto-create agreements.
               </p>
