@@ -1,3 +1,6 @@
+import asyncio
+import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -6,14 +9,26 @@ from fastapi import Depends, FastAPI, Query, UploadFile
 from pydantic import BaseModel, StringConstraints
 
 from .contracts import SavedTranscript, router, upload_note
+from .db import db_enabled, init_schema
 from .providers import Client, api_key, provider_client
 from .speech import OutputFormat
+from .storage import storage_enabled
 from .summary import Summary, summarize
 
-load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+if "unittest" not in sys.modules and "pytest" not in sys.modules:
+    load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await asyncio.to_thread(init_schema)
+    yield
+
+
 app = FastAPI(
     title="ScopeDiff",
     description="Summarise a voice note or create a V1 agreement from audio, a PDF or typed terms.",
+    lifespan=lifespan,
 )
 app.include_router(router)
 
@@ -28,7 +43,11 @@ class Analysis(SavedTranscript, Summary):
 
 @app.get("/health")
 async def health():
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "postgres": db_enabled(),
+        "object_storage": storage_enabled(),
+    }
 
 
 async def read_note(
