@@ -161,9 +161,9 @@ describe("Saved agreements reopening", () => {
     render(<App />);
     await user.click(screen.getByRole("tab", { name: /^Create an agreement/i }));
 
-    const howV1Heading = screen.getByText("How V1 works");
+    const createHeading = screen.getByRole("heading", { name: "Create an agreement" });
     const savedBtn = screen.getByRole("button", { name: /Saved agreements/i });
-    expect(howV1Heading.compareDocumentPosition(savedBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(savedBtn.compareDocumentPosition(createHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     await user.click(screen.getByRole("tab", { name: /^Manual input/i }));
     await user.type(screen.getByLabelText("Agreed specifications"), "Deliver 5-page website.");

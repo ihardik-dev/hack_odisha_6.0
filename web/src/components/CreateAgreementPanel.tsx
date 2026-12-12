@@ -38,8 +38,22 @@ export function CreateAgreementPanel({
   }
 
   return (
-    <div className="workspace-grid">
-      <section className="card">
+    <div>
+      {onOpenSaved && (
+        <div style={{ marginBottom: "12px" }}>
+          <button
+            type="button"
+            className="btn"
+            style={{ fontSize: "17px", fontWeight: 700, padding: "12px 18px", letterSpacing: "-0.02em" }}
+            onClick={onOpenSaved}
+          >
+            <FolderOpen size={20} aria-hidden="true" />
+            Saved agreements
+          </button>
+        </div>
+      )}
+      <div className="workspace-grid">
+        <section className="card">
         <div className="card-header">
           <div>
             <h1 className="page-title">Create an agreement</h1>
@@ -77,26 +91,14 @@ export function CreateAgreementPanel({
         </div>
       </section>
 
-      <div className="rail-sticky">
-        <aside className="inset-card stack-sm">
-          <h3 className="section-label" style={{ margin: 0 }}>How V1 works</h3>
-          <ul className="bullet-list">
-            <li>Every extracted requirement stays linked to its source passage, page number, or audio clip.</li>
-            <li>Questions, tentative requests, and conflicts are held under <strong>Others / Outside agreement</strong>.</li>
-            <li>You review and edit the draft first, then freeze V1 as your comparison baseline.</li>
-          </ul>
-        </aside>
-        {onOpenSaved && (
-          <button
-            type="button"
-            className="btn"
-            style={{ width: "100%", justifyContent: "center" }}
-            onClick={onOpenSaved}
-          >
-            <FolderOpen size={14} aria-hidden="true" />
-            Saved agreements
-          </button>
-        )}
+      <aside className="inset-card stack-sm">
+        <h3 className="section-label" style={{ margin: 0 }}>How V1 works</h3>
+        <ul className="bullet-list">
+          <li>Every extracted requirement stays linked to its source passage, page number, or audio clip.</li>
+          <li>Questions, tentative requests, and conflicts are held under <strong>Others / Outside agreement</strong>.</li>
+          <li>You review and edit the draft first, then freeze V1 as your comparison baseline.</li>
+        </ul>
+      </aside>
       </div>
     </div>
   );
