@@ -250,6 +250,15 @@ export function App() {
               <SavedAgreementsPanel
                 activeAgreementId={agreement?.id ?? null}
                 onOpen={handleOpenSavedAgreement}
+                onDeleted={(deletedId) => {
+                  if (agreement?.id === deletedId) {
+                    setAgreement(null);
+                    setAgreementTab("baseline");
+                    setLatestApprovedVersion(null);
+                    resetComparison();
+                    setHandoffError(null);
+                  }
+                }}
                 onClose={() => setShowSavedAgreements(false)}
               />
             )}

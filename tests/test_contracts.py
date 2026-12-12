@@ -177,3 +177,24 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
         limited = await self.client.get("/api/contracts?limit=1")
         self.assertEqual(limited.status_code, 200)
         self.assertEqual([item["id"] for item in limited.json()], [second["id"]])
+
+    async def test_delete_agreement_removes_record_and_rejects_notes_or_missing_ids(self):
+        note_res = await self.client.post("/api/transcribe", files=recording())
+        note_id = note_res.json()["note_id"]
+
+        # Deleting a missing ID or a conversation-only note must fail with 404
+        self.assertEqual((await self.client.delete("/api/contracts/does-not-exist")).status_code, 404)
+        self.assertEqual((await self.client.delete(f"/api/contracts/{note_id}")).status_code, 404)
+        self.assertEqual((await self.client.get(f"/api/notes/{note_id}/audio")).status_code, 200)
+
+        created = (await self.client.post("/api/contracts/create", data={"text": self.text})).json()
+        share_res = await self.client.post(f"/api/contracts/{created['id']}/share", json={"version": 1})
+        self.assertEqual(share_res.status_code, 200)
+        token = share_res.json()["token"]
+
+        deleted = await self.client.delete(f"/api/contracts/{created['id']}")
+        self.assertEqual(deleted.status_code, 204)
+        self.assertEqual((await self.client.delete(f"/api/contracts/{created['id']}")).status_code, 404)
+        self.assertEqual((await self.client.get(f"/api/contracts/{created['id']}")).status_code, 404)
+        self.assertEqual((await self.client.get(f"/api/share/{token}")).status_code, 404)
+        self.assertEqual((await self.client.get("/api/contracts")).json(), [])

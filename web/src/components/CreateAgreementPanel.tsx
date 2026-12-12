@@ -47,12 +47,6 @@ export function CreateAgreementPanel({
               Start V1 from a voice note, contract PDF, or typed specifications. You can edit every clause before confirming the baseline.
             </p>
           </div>
-          {onOpenSaved && (
-            <button type="button" className="btn btn-sm" onClick={onOpenSaved}>
-              <FolderOpen size={14} aria-hidden="true" />
-              Saved agreements
-            </button>
-          )}
         </div>
 
         <div className="card-body">
@@ -83,14 +77,27 @@ export function CreateAgreementPanel({
         </div>
       </section>
 
-      <aside className="inset-card stack-sm">
-        <h3 className="section-label" style={{ margin: 0 }}>How V1 works</h3>
-        <ul className="bullet-list">
-          <li>Every extracted requirement stays linked to its source passage, page number, or audio clip.</li>
-          <li>Questions, tentative requests, and conflicts are held under <strong>Others / Outside agreement</strong>.</li>
-          <li>You review and edit the draft first, then freeze V1 as your comparison baseline.</li>
-        </ul>
-      </aside>
+      <div className="rail-sticky">
+        <aside className="inset-card stack-sm">
+          <h3 className="section-label" style={{ margin: 0 }}>How V1 works</h3>
+          <ul className="bullet-list">
+            <li>Every extracted requirement stays linked to its source passage, page number, or audio clip.</li>
+            <li>Questions, tentative requests, and conflicts are held under <strong>Others / Outside agreement</strong>.</li>
+            <li>You review and edit the draft first, then freeze V1 as your comparison baseline.</li>
+          </ul>
+        </aside>
+        {onOpenSaved && (
+          <button
+            type="button"
+            className="btn"
+            style={{ width: "100%", justifyContent: "center" }}
+            onClick={onOpenSaved}
+          >
+            <FolderOpen size={14} aria-hidden="true" />
+            Saved agreements
+          </button>
+        )}
+      </div>
     </div>
   );
 }

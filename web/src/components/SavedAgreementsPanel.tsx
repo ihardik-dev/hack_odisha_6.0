@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { FolderOpen, RefreshCw, X } from "lucide-react";
-import { ApiError, listAgreements, type AgreementSummary } from "../api";
+import { FolderOpen, RefreshCw, Trash2, X } from "lucide-react";
+import { ApiError, deleteAgreement, listAgreements, type AgreementSummary } from "../api";
 
 interface SavedAgreementsPanelProps {
   activeAgreementId: string | null;
   onOpen: (agreementId: string) => Promise<void>;
+  onDeleted?: (agreementId: string) => void;
   onClose: () => void;
 }
 
@@ -21,11 +22,13 @@ function statusBadge(item: AgreementSummary): { label: string; className: string
 export function SavedAgreementsPanel({
   activeAgreementId,
   onOpen,
+  onDeleted,
   onClose,
 }: SavedAgreementsPanelProps) {
   const [items, setItems] = useState<AgreementSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [openingId, setOpeningId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -56,6 +59,22 @@ export function SavedAgreementsPanel({
     }
   }
 
+  async function handleDelete(id: string) {
+    setDeletingId(id);
+    setError(null);
+    try {
+      await deleteAgreement(id);
+      setItems((prev) => prev.filter((item) => item.id !== id));
+      onDeleted?.(id);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not delete agreement.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  const busy = openingId !== null || deletingId !== null;
+
   return (
     <section className="card" aria-label="Saved agreements" style={{ marginBottom: "16px" }}>
       <div className="card-header">
@@ -72,7 +91,7 @@ export function SavedAgreementsPanel({
           <button
             type="button"
             className="btn btn-sm"
-            disabled={loading || openingId !== null}
+            disabled={loading || busy}
             onClick={() => void load()}
           >
             <RefreshCw size={13} aria-hidden="true" />
@@ -106,6 +125,7 @@ export function SavedAgreementsPanel({
               const badge = statusBadge(item);
               const isActive = item.id === activeAgreementId;
               const isOpening = openingId === item.id;
+              const isDeleting = deletingId === item.id;
               return (
                 <div key={item.id} className="clause-row">
                   <div className="clause-main">
@@ -125,10 +145,20 @@ export function SavedAgreementsPanel({
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      disabled={openingId !== null || isActive}
+                      disabled={busy || isActive}
                       onClick={() => void handleOpen(item.id)}
                     >
                       {isActive ? "Current" : isOpening ? "Opening…" : "Open"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger-ghost btn-sm"
+                      disabled={busy}
+                      aria-label={`Delete agreement ${item.id.slice(0, 12)}`}
+                      onClick={() => void handleDelete(item.id)}
+                    >
+                      <Trash2 size={13} aria-hidden="true" />
+                      {isDeleting ? "Deleting…" : "Delete"}
                     </button>
                   </div>
                 </div>

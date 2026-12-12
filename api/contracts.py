@@ -286,6 +286,31 @@ async def get_agreement(agreement_id: str) -> Agreement:
     return agreement
 
 
+@router.delete("/contracts/{agreement_id}", status_code=204)
+async def delete_agreement(agreement_id: str) -> Response:
+    """Delete a saved agreement and its version, approval, and share history."""
+    deleted = False
+    audio_key: str | None = None
+    if db.db_enabled():
+        row = await asyncio.to_thread(db.delete_agreement, agreement_id)
+        if row is not None:
+            deleted = True
+            audio_key = row.get("audio_key")
+    cached = records.get(agreement_id)
+    if cached is not None and cached.agreement is not None:
+        records.pop(agreement_id, None)
+        deleted = True
+        audio_key = audio_key or cached.audio_key
+    if not deleted:
+        raise HTTPException(404, "Agreement not found.")
+    if audio_key and storage.storage_enabled():
+        try:
+            await asyncio.to_thread(storage.delete_object, audio_key)
+        except Exception:
+            pass
+    return Response(status_code=204)
+
+
 @router.patch("/contracts/{agreement_id}")
 async def edit_agreement(agreement_id: str, body: Review) -> Agreement:
     """Send the current revision. Upsert terms by ID, omit ID to add, or list IDs to remove."""

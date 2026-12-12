@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
@@ -109,5 +109,76 @@ describe("Saved agreements reopening", () => {
     await user.click(screen.getByRole("button", { name: /^Open$/i }));
     expect(await screen.findByText("Agreement V1")).toBeInTheDocument();
     expect(screen.getByText(/against V2 to generate V3/i)).toBeInTheDocument();
+  });
+
+  it("places Saved agreements after How V1 works and deletes agreements including active workspace", async () => {
+    const user = userEvent.setup();
+    let failFirstDelete = true;
+
+    const summaries: AgreementSummary[] = [
+      {
+        id: "agr-prev-1",
+        status: "confirmed",
+        version: 1,
+        latest_version: 1,
+        approved_version: null,
+        source_kind: "manual",
+        preview: "Deliver 5-page website by Jan 12.",
+        term_count: 1,
+        updated_at: "2026-12-12T18:00:00Z",
+      },
+    ];
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      if (url === "/api/contracts/create") {
+        return jsonResponse(savedAgreement);
+      }
+      if (url.startsWith("/api/contracts?limit=")) {
+        return jsonResponse(summaries);
+      }
+      if (url === "/api/contracts/agr-prev-1" && method === "DELETE") {
+        if (failFirstDelete) {
+          failFirstDelete = false;
+          return jsonResponse({ detail: "Delete failed on server." }, 500);
+        }
+        return new Response(null, { status: 204 });
+      }
+      if (url === "/api/contracts/agr-prev-1/versions") {
+        return jsonResponse({
+          agreement_id: "agr-prev-1",
+          latest_approved_version: null,
+          confirmed_baseline_version: 1,
+          versions: [],
+          approvals: [],
+        });
+      }
+      return jsonResponse({ detail: "Not found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<App />);
+    await user.click(screen.getByRole("tab", { name: /^Create an agreement/i }));
+
+    const howV1Heading = screen.getByText("How V1 works");
+    const savedBtn = screen.getByRole("button", { name: /Saved agreements/i });
+    expect(howV1Heading.compareDocumentPosition(savedBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(screen.getByRole("tab", { name: /^Manual input/i }));
+    await user.type(screen.getByLabelText("Agreed specifications"), "Deliver 5-page website.");
+    await user.click(screen.getByRole("button", { name: /Create V1 draft/i }));
+    expect(await screen.findByText("Agreement V1")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Saved agreements/i }));
+    const savedPanel = await screen.findByRole("region", { name: "Saved agreements" });
+    const deleteBtn = await within(savedPanel).findByRole("button", { name: /Delete agreement agr-prev-1/i });
+    await user.click(deleteBtn);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Delete failed on server/i);
+    expect(within(savedPanel).getByText("Deliver 5-page website by Jan 12.")).toBeInTheDocument();
+
+    await user.click(within(savedPanel).getByRole("button", { name: /Delete agreement agr-prev-1/i }));
+    expect(await within(savedPanel).findByText(/No saved agreements yet/i)).toBeInTheDocument();
+    expect(screen.queryByText("Agreement V1")).not.toBeInTheDocument();
   });
 });

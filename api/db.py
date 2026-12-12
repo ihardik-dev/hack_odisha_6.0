@@ -192,6 +192,20 @@ def get_record(key: str) -> dict[str, Any] | None:
     return dict(row) if row else None
 
 
+def delete_agreement(agreement_id: str) -> dict[str, Any] | None:
+    """Delete a saved agreement and return its metadata, or None if not found."""
+    with psycopg.connect(pooled_dsn(), row_factory=dict_row, connect_timeout=10) as conn:
+        row = conn.execute(
+            """
+            DELETE FROM records
+            WHERE id = %s AND agreement_json IS NOT NULL
+            RETURNING id, audio_key
+            """,
+            (agreement_id,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
 def list_agreements(limit: int = 50) -> list[dict[str, Any]]:
     """Return saved agreements ordered by most recently updated."""
     if limit < 1:

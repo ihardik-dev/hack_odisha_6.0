@@ -359,6 +359,12 @@ export async function listAgreements(limit = 50): Promise<AgreementSummary[]> {
   return requestJson<AgreementSummary[]>(`/api/contracts?limit=${limit}`);
 }
 
+export async function deleteAgreement(agreementId: string): Promise<void> {
+  await requestJson<void>(`/api/contracts/${encodeURIComponent(agreementId)}`, {
+    method: "DELETE",
+  });
+}
+
 export async function createAgreement(input: SourceInput): Promise<Agreement> {
   return requestJson<Agreement>("/api/contracts/create", {
     method: "POST",
