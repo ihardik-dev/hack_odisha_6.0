@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Mic, Upload } from "lucide-react";
+import { ArrowRight, Mic } from "lucide-react";
 import { analyzeNote, ApiError, type Analysis, type OutputFormat, type Passage } from "../api";
 import { AskAiPanel } from "./AskAiPanel";
 import { SourceEvidenceRail } from "./SourceEvidenceRail";
+import { VoiceNoteInput } from "./VoiceNoteInput";
 
 interface ConversationWorkspaceProps {
   analysis: Analysis | null;
@@ -82,7 +83,7 @@ export function ConversationWorkspace({
             <div>
               <h1 className="page-title">Summarise a conversation</h1>
               <p className="page-subtitle">
-                Upload a voice note in English, Hindi, or Hinglish. Normal conversations stay private and never auto-create agreements.
+                Upload or record a voice note in English, Hindi, or Hinglish. Normal conversations stay private and never auto-create agreements.
               </p>
             </div>
           </div>
@@ -94,20 +95,13 @@ export function ConversationWorkspace({
               </div>
             )}
 
-            <label className="dropzone">
-              <div className="row-wrap">
-                <Upload size={16} aria-hidden="true" />
-                <span className="field-label">
-                  {file ? file.name : "Select audio recording (WAV, MP3, M4A, up to 10 MB / 5 min)"}
-                </span>
-              </div>
-              <input
-                aria-label="Audio file"
-                type="file"
-                accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm,.aac,.flac"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              />
-            </label>
+            <VoiceNoteInput
+              file={file}
+              onFileChange={setFile}
+              inputAriaLabel="Audio file"
+              idlePrompt="Select audio recording (WAV, MP3, M4A, WebM, up to 10 MB / 5 min)"
+              disabled={loading}
+            />
 
             <div className="row-wrap" style={{ justifyContent: "space-between" }}>
               <div className="row-wrap">

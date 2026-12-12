@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Check, Edit3, GitCompare, RefreshCw, RotateCcw, Upload, X } from "lucide-react";
+import { Check, Edit3, GitCompare, RefreshCw, RotateCcw, X } from "lucide-react";
 import {
   ApiError,
   CLAUSE_GROUPS,
@@ -17,6 +17,7 @@ import {
   type TermKind,
 } from "../api";
 import { formatMs, SourceEvidenceRail } from "./SourceEvidenceRail";
+import { VoiceNoteInput } from "./VoiceNoteInput";
 
 interface ComparisonWorkspaceProps {
   agreement: Agreement;
@@ -319,20 +320,13 @@ export function ComparisonWorkspace({
               )}
 
               <form className="stack-md" onSubmit={handleUploadSubmit}>
-                <label className="dropzone">
-                  <div className="row-wrap">
-                    <Upload size={16} aria-hidden="true" />
-                    <span className="field-label">
-                      {file ? file.name : "Upload a later voice note (WAV, MP3, M4A)"}
-                    </span>
-                  </div>
-                  <input
-                    aria-label="Comparison audio file"
-                    type="file"
-                    accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm,.aac,.flac"
-                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                  />
-                </label>
+                <VoiceNoteInput
+                  file={file}
+                  onFileChange={setFile}
+                  inputAriaLabel="Comparison audio file"
+                  idlePrompt="Upload a later voice note (WAV, MP3, M4A, WebM)"
+                  disabled={busy}
+                />
 
                 <div className="row-wrap" style={{ justifyContent: "flex-end" }}>
                   <button type="submit" className="btn btn-primary" disabled={busy || !file}>

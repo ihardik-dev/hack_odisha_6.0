@@ -8,6 +8,7 @@ import {
   type Analysis,
   type Source,
 } from "../api";
+import { VoiceNoteInput } from "./VoiceNoteInput";
 
 type SourceTab = "voice" | "pdf" | "manual";
 
@@ -225,20 +226,13 @@ export function CreateAgreementPanel({ existingNote, onCreated }: CreateAgreemen
               )}
 
               <form className="stack-md" onSubmit={handleVoiceUpload}>
-                <label className="dropzone">
-                  <div className="row-wrap">
-                    <Upload size={16} aria-hidden="true" />
-                    <span className="field-label">
-                      {voiceFile ? voiceFile.name : "Upload a recorded voice note (WAV, MP3, M4A)"}
-                    </span>
-                  </div>
-                  <input
-                    aria-label="Agreement audio file"
-                    type="file"
-                    accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm,.aac,.flac"
-                    onChange={(e) => setVoiceFile(e.target.files?.[0] ?? null)}
-                  />
-                </label>
+                <VoiceNoteInput
+                  file={voiceFile}
+                  onFileChange={setVoiceFile}
+                  inputAriaLabel="Agreement audio file"
+                  idlePrompt="Upload a recorded voice note (WAV, MP3, M4A, WebM)"
+                  disabled={loading}
+                />
                 <div className="row-wrap" style={{ justifyContent: "flex-end" }}>
                   <button type="submit" className="btn btn-primary" disabled={loading || !voiceFile}>
                     {loading ? "Transcribing & extracting V1…" : "Create V1 draft"}
