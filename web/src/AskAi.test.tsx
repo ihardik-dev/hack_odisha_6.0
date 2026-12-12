@@ -104,6 +104,7 @@ describe("ScopeDiff Phase 6A (Part 4 - Ask AI)", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(<App />);
+    await user.click(screen.getByRole("tab", { name: /^Summarise a conversation/i }));
     const wav = new File([new Uint8Array([1, 2])], "casual.wav", { type: "audio/wav" });
     await user.upload(screen.getByLabelText("Audio file"), wav);
     await user.click(screen.getByRole("button", { name: /Analyse voice note/i }));

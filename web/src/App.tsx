@@ -36,7 +36,7 @@ export function App() {
   );
   const [openedFromWorkspace, setOpenedFromWorkspace] = useState(false);
 
-  const [section, setSection] = useState<AppSection>("conversation");
+  const [section, setSection] = useState<AppSection>("agreement");
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [agreement, setAgreement] = useState<Agreement | null>(null);
   const [agreementTab, setAgreementTab] = useState<AgreementTab>("baseline");
@@ -177,39 +177,11 @@ export function App() {
             <span className="brand-mark" aria-hidden="true">SD</span>
             <span>ScopeDiff</span>
           </div>
-
-          {agreement && (
-            <div className="topbar-meta">
-              {latestApprovedVersion ? (
-                <span className="pill pill-approved">V{latestApprovedVersion} Approved</span>
-              ) : (
-                <span className={`pill ${agreement.status === "confirmed" ? "pill-confirmed" : "pill-draft"}`}>
-                  {agreement.status === "confirmed" ? "V1 Confirmed" : `V1 Draft · Rev ${agreement.revision}`}
-                </span>
-              )}
-            </div>
-          )}
         </div>
       </header>
 
       <main className="shell">
         <div className="entry-switcher" role="tablist" aria-label="Start workflow">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={section === "conversation"}
-            className={`entry-card${section === "conversation" ? " active" : ""}`}
-            onClick={() => setSection("conversation")}
-          >
-            <span className="entry-card-title">
-              <MessageSquareText size={16} aria-hidden="true" />
-              Summarise a conversation
-            </span>
-            <span className="entry-card-desc">
-              Transcribe a voice note, review decisions &amp; open questions, and keep playback linked.
-            </span>
-          </button>
-
           <button
             type="button"
             role="tab"
@@ -223,6 +195,22 @@ export function App() {
             </span>
             <span className="entry-card-desc">
               Draft V1 from a voice note, contract PDF, or typed terms and confirm your baseline.
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={section === "conversation"}
+            className={`entry-card${section === "conversation" ? " active" : ""}`}
+            onClick={() => setSection("conversation")}
+          >
+            <span className="entry-card-title">
+              <MessageSquareText size={16} aria-hidden="true" />
+              Summarise a conversation
+            </span>
+            <span className="entry-card-desc">
+              Transcribe a voice note, review decisions &amp; open questions, and keep playback linked.
             </span>
           </button>
         </div>

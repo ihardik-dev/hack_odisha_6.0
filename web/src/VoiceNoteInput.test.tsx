@@ -204,6 +204,7 @@ describe("VoiceNoteInput recording", () => {
     globalThis.fetch = fetchMock as typeof fetch;
 
     render(<App />);
+    await user.click(screen.getByRole("tab", { name: /^Summarise a conversation/i }));
 
     await user.click(screen.getByRole("button", { name: /record voice note/i }));
     expect(screen.getByLabelText("Audio file")).toBeDisabled();

@@ -93,6 +93,12 @@ describe("ScopeDiff Phase 6A (Part 1)", () => {
 
     render(<App />);
     expect(screen.queryByText("Workspace ready")).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Create an agreement/i })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /^Summarise a conversation/i })).toHaveAttribute("aria-selected", "false");
+    const workflowTabs = screen.getAllByRole("tab");
+    expect(workflowTabs[0]).toHaveTextContent(/Create an agreement/i);
+    expect(workflowTabs[1]).toHaveTextContent(/Summarise a conversation/i);
+    await user.click(screen.getByRole("tab", { name: /^Summarise a conversation/i }));
     const audioInput = screen.getByLabelText("Audio file");
     const wav = new File([new Uint8Array([1, 2, 3])], "note.wav", { type: "audio/wav" });
     await user.upload(audioInput, wav);
@@ -132,6 +138,7 @@ describe("ScopeDiff Phase 6A (Part 1)", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(<App />);
+    await user.click(screen.getByRole("tab", { name: /^Summarise a conversation/i }));
     const wav = new File([new Uint8Array([1])], "casual.wav", { type: "audio/wav" });
     await user.upload(screen.getByLabelText("Audio file"), wav);
     await user.click(screen.getByRole("button", { name: /Analyse voice note/i }));
@@ -213,6 +220,8 @@ describe("ScopeDiff Phase 6A (Part 1)", () => {
     await user.click(screen.getByRole("button", { name: /Create V1 draft/i }));
 
     expect((await screen.findAllByText("V1 Draft · Rev 1")).length).toBeGreaterThan(0);
+    const header = document.querySelector("header.topbar")!;
+    expect(header).not.toHaveTextContent(/V1 Draft|V1 Confirmed|Approved|Rev \d+/i);
 
     // Clicking source badge highlights passage in right rail
     await user.click(screen.getByRole("button", { name: "S2 · p.2" }));
@@ -278,6 +287,8 @@ describe("ScopeDiff Phase 6A (Part 1)", () => {
     await user.click(screen.getByRole("button", { name: /Create V1 draft/i }));
 
     expect((await screen.findAllByText("V1 Draft · Rev 1")).length).toBeGreaterThan(0);
+    const header = document.querySelector("header.topbar")!;
+    expect(header).not.toHaveTextContent(/V1 Draft|V1 Confirmed|Approved|Rev \d+/i);
 
     // Inline edit R1
     await user.click(screen.getByRole("button", { name: "Edit R1" }));
