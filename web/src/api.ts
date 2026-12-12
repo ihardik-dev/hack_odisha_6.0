@@ -132,7 +132,7 @@ export interface ProposedAgreement {
   version: number;
   revision: number;
   status: "draft";
-  note_id: string;
+  note_id: string | null;
   terms: DraftTerm[];
 }
 
@@ -329,9 +329,9 @@ export async function extractPdfPreview(file: File): Promise<Source> {
   });
 }
 
-export async function createAgreement(
-  input: { file: File } | { text: string } | { note_id: string },
-): Promise<Agreement> {
+export type SourceInput = { file: File } | { text: string } | { note_id: string };
+
+function buildSourceFormData(input: SourceInput): FormData {
   const form = new FormData();
   if ("file" in input) {
     form.append("file", input.file);
@@ -340,9 +340,13 @@ export async function createAgreement(
   } else {
     form.append("text", input.text);
   }
+  return form;
+}
+
+export async function createAgreement(input: SourceInput): Promise<Agreement> {
   return requestJson<Agreement>("/api/contracts/create", {
     method: "POST",
-    body: form,
+    body: buildSourceFormData(input),
   });
 }
 
@@ -368,14 +372,9 @@ export async function confirmBaseline(agreementId: string, revision: number): Pr
 
 export async function compareNote(
   agreementId: string,
-  input: ({ file: File } | { note_id: string }) & { replace_revision?: number },
+  input: SourceInput & { replace_revision?: number },
 ): Promise<Comparison> {
-  const form = new FormData();
-  if ("file" in input) {
-    form.append("file", input.file);
-  } else {
-    form.append("note_id", input.note_id);
-  }
+  const form = buildSourceFormData(input);
   if (input.replace_revision !== undefined) {
     form.append("replace_revision", String(input.replace_revision));
   }

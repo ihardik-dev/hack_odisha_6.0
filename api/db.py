@@ -232,9 +232,9 @@ def save_comparison(
     agreement_json: dict[str, Any] | None,
     next_id: int,
     comparison_json: dict[str, Any],
-    note_id: str,
+    note_id: str | None = None,
 ) -> None:
-    """Atomically save a new comparison on the agreement and link the voice note ID."""
+    """Atomically save a new comparison on the agreement and link any voice note ID."""
     if next_id < 1:
         raise ValueError("next_id must be >= 1")
     with psycopg.connect(pooled_dsn(), connect_timeout=10) as conn:
@@ -243,14 +243,15 @@ def save_comparison(
                 _UPSERT_RECORD_SQL,
                 _record_params(key, source_json, audio_key, agreement_json, next_id, comparison_json),
             )
-            conn.execute(
-                """
-                INSERT INTO agreement_notes (agreement_id, note_id)
-                VALUES (%s, %s)
-                ON CONFLICT (agreement_id, note_id) DO NOTHING
-                """,
-                (key, note_id),
-            )
+            if note_id:
+                conn.execute(
+                    """
+                    INSERT INTO agreement_notes (agreement_id, note_id)
+                    VALUES (%s, %s)
+                    ON CONFLICT (agreement_id, note_id) DO NOTHING
+                    """,
+                    (key, note_id),
+                )
 
 
 def delete_record(key: str) -> None:

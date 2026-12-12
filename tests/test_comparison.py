@@ -214,3 +214,80 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
         self.resume.set()
         self.assertEqual((await replacement).status_code, 409)
         self.assertEqual((await self.client.get(self.path + "/diff")).json(), review.json())
+
+    async def test_compare_pdf_and_manual_replace_and_approve(self):
+        import pymupdf
+
+        await self.confirm()
+        doc = pymupdf.open()
+        doc.new_page().insert_text((72, 72), "Guest booking please.")
+        doc.new_page().insert_text((72, 72), "Add WhatsApp confirmations.")
+        pdf_bytes = doc.tobytes()
+        doc.close()
+
+        # Dual input must be rejected with 422 before hitting providers.
+        dual = await self.client.post(
+            self.path + "/compare",
+            files={"file": ("update.pdf", pdf_bytes, "application/pdf")},
+            data={"text": "Also add SMS."},
+        )
+        self.assertEqual(dual.status_code, 422)
+
+        # Corrupted PDF must be rejected with 422 cleanly.
+        bad_pdf = await self.client.post(
+            self.path + "/compare",
+            files={"file": ("broken.pdf", b"%PDF-1.4\ncorrupt", "application/pdf")},
+        )
+        self.assertEqual(bad_pdf.status_code, 422)
+
+        # Compare V1 against a valid multi-page Contract PDF.
+        self.findings = [
+            finding("modify", "R2", "Allow guest booking", 1),
+            finding("add", None, "Send WhatsApp confirmations", 2),
+        ]
+        pdf_res = await self.client.post(
+            self.path + "/compare",
+            files={"file": ("addendum.pdf", pdf_bytes, "application/pdf")},
+        )
+        self.assertEqual(pdf_res.status_code, 200)
+        pdf_diff = pdf_res.json()
+        self.assertEqual(self.speech_calls, 0)
+        self.assertEqual(pdf_diff["note"]["kind"], "pdf")
+        self.assertIsNone(pdf_diff["note"]["note_id"])
+        self.assertEqual(pdf_diff["audio_url"], "")
+        self.assertEqual([p["page"] for p in pdf_diff["note"]["passages"]], [1, 2])
+        draft = await self.preview()
+        self.assertEqual(draft["R2"]["text"], "Allow guest booking")
+
+        # Replacing a PDF comparison without replace_revision must return 409 (not None == None!).
+        conflict = await self.client.post(
+            self.path + "/compare",
+            data={"text": "Manual update clause."},
+        )
+        self.assertEqual(conflict.status_code, 409)
+
+        # Replace PDF comparison using manual specifications with replace_revision=1.
+        self.findings = [finding("add", None, "Include priority support", 1)]
+        manual_res = await self.client.post(
+            self.path + "/compare",
+            data={"text": "Include priority support.", "replace_revision": "1"},
+        )
+        self.assertEqual(manual_res.status_code, 200)
+        manual_diff = manual_res.json()
+        self.assertEqual(manual_diff["revision"], 2)
+        self.assertEqual(manual_diff["note"]["kind"], "manual")
+        self.assertIsNone(manual_diff["note"]["note_id"])
+        self.assertEqual(manual_diff["audio_url"], "")
+
+        # Draft preview, share link, and one-action approval work on non-voice V2 comparisons.
+        draft_res = await self.client.get(self.path + "/draft")
+        self.assertEqual(draft_res.status_code, 200)
+        self.assertIsNone(draft_res.json()["note_id"])
+
+        share_res = await self.client.post(self.path + "/share", json={"version": 2})
+        self.assertEqual(share_res.status_code, 200)
+        token = share_res.json()["token"]
+        approve_res = await self.client.post(f"/api/share/{token}/approve")
+        self.assertEqual(approve_res.status_code, 200)
+        self.assertEqual(approve_res.json()["version"], 2)
+        self.assertEqual(approve_res.json()["status"], "approved")

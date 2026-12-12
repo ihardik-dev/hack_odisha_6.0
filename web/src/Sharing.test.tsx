@@ -266,7 +266,7 @@ describe("ScopeDiff Phase 6A (Part 3)", () => {
 
     // Switching to Compare tab is now ready to compare against V2 for V3
     await user.click(screen.getByRole("tab", { name: /Compare & V3 Draft/i }));
-    expect(await screen.findByText(/Compare a voice note against V2/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Compare an update against V2/i)).toBeInTheDocument();
   });
 
   it("renders direct /share/:token entry cleanly for superseded links and 404 tokens", async () => {

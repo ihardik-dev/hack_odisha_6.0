@@ -167,6 +167,31 @@ async def structure_text(body: Specifications, client: Client) -> Agreement:
     return await draft(client, Source(kind="manual", passages=passages_for(body.text)))
 
 
+async def _resolve_source(
+    client: Client,
+    file: UploadFile | None,
+    text: SourceText | None,
+    note_id: str | None,
+) -> Source:
+    """Resolve one upload, typed text, or saved voice note ID into a citation-bearing Source."""
+    if sum(bool(value) for value in (file, text, note_id)) != 1:
+        raise HTTPException(422, "Choose one file, typed specifications or an existing note ID.")
+    if note_id:
+        source = (await lookup(note_id)).source
+        if source.kind != "voice" or not source.note_id:
+            raise HTTPException(422, "Select a voice note ID.")
+        return source
+    if file:
+        header = await file.read(1024)
+        await file.seek(0)
+        if b"%PDF-" in header or (file.filename or "").lower().endswith(".pdf"):
+            return await extract_pdf(file)
+        api_key("Adaption")
+        note = await upload_note(file, client, "transliterate", False)
+        return (await lookup(note.note_id)).source
+    return Source(kind="manual", passages=passages_for(text))
+
+
 @router.post("/contracts/create")
 async def create_agreement(
     client: Client,
@@ -175,24 +200,7 @@ async def create_agreement(
     note_id: Annotated[str | None, Form(description="Reuse the note_id from analyze or transcribe")] = None,
 ) -> Agreement:
     """Supply exactly one of file, text or note_id. Reusing a note reopens its agreement."""
-    if sum(bool(value) for value in (file, text, note_id)) != 1:
-        raise HTTPException(422, "Choose one file, typed specifications or an existing note ID.")
-    if note_id:
-        source = (await lookup(note_id)).source
-        if not source.note_id:
-            raise HTTPException(422, "Select a voice note ID.")
-    elif file:
-        header = await file.read(1024)
-        await file.seek(0)
-        if b"%PDF-" in header or (file.filename or "").lower().endswith(".pdf"):
-            source = await extract_pdf(file)
-        else:
-            api_key("Adaption")
-            note = await upload_note(file, client, "transliterate", False)
-            source = (await lookup(note.note_id)).source
-    else:
-        source = Source(kind="manual", passages=passages_for(text))
-    return await draft(client, source)
+    return await draft(client, await _resolve_source(client, file, text, note_id))
 
 
 @router.get("/contracts/{agreement_id}")
@@ -265,59 +273,61 @@ async def _versions_and_approvals(
 async def compare_note(
     agreement_id: str,
     client: Client,
-    file: Annotated[UploadFile | None, File(description="A later voice note")] = None,
+    file: Annotated[UploadFile | None, File(description="A later voice note or contract PDF")] = None,
+    text: Annotated[SourceText | None, Form(description="Typed update specifications")] = None,
     note_id: Annotated[str | None, Form(description="Existing transcribed voice note")] = None,
     replace_revision: Annotated[int | None, Form(ge=1, description="Current diff revision to replace")] = None,
 ) -> Comparison:
-    """Compare one new recording or saved note with the latest approved version (or confirmed V1)."""
+    """Compare a new voice note, contract PDF, typed update, or saved note with the active baseline."""
     record = await lookup(agreement_id)
     if record.agreement is None:
         raise HTTPException(404, "Create a draft for this recording first.")
     raw_versions, _ = await _versions_and_approvals(agreement_id, record)
     baseline = active_baseline(record.agreement, raw_versions)
     if baseline is None:
-        raise HTTPException(409, "Confirm V1 before comparing a new recording.")
-    if bool(file) == bool(note_id) or (note_id and note_id == record.agreement.source.note_id):
-        raise HTTPException(422, "Choose one new recording or a different voice note ID.")
+        raise HTTPException(409, "Confirm V1 before comparing a new update.")
+    if sum(bool(value) for value in (file, text, note_id)) != 1:
+        raise HTTPException(422, "Choose one file, typed specifications or an existing note ID.")
+    if note_id and note_id == record.agreement.source.note_id:
+        raise HTTPException(422, "Choose a different voice note ID than the baseline recording.")
 
     previous = record.comparison
     active_previous = previous if (previous and previous.base_version == baseline.version) else None
-    if active_previous and active_previous.note.note_id == note_id:
+    if active_previous and note_id and active_previous.note.note_id == note_id:
         return active_previous
     if active_previous and replace_revision != active_previous.revision:
         raise HTTPException(409, "To replace the current comparison, supply its revision in replace_revision.")
-    if file:
-        api_key("Adaption")
-        # Keep the active baseline when saving the upload into a full workspace.
-        if agreement_id in records:
-            records[agreement_id] = records.pop(agreement_id)
-        note = await upload_note(file, client, "transliterate", False)
-        note_id = note.note_id
-    source = (await lookup(note_id)).source
-    if source.kind != "voice":
-        raise HTTPException(422, "Choose a transcribed voice note.")
+    if file and agreement_id in records:
+        # Keep the active baseline when saving a new voice upload into a full workspace.
+        records[agreement_id] = records.pop(agreement_id)
+    source = await _resolve_source(client, file, text, note_id)
+    source_note_id = source.note_id
     try:
         findings = await interpret(client, baseline, source)
     except HTTPException as error:
-        # Reuse the transcript on retry, including when a provider times out.
-        raise HTTPException(error.status_code, {"message": error.detail, "note_id": note_id}) from error
+        # Reuse a voice transcript on retry, including when a provider times out.
+        detail = {"message": error.detail, "note_id": source_note_id} if source_note_id else error.detail
+        raise HTTPException(error.status_code, detail) from error
 
     # Only publish if the sources and current review survived both provider calls.
-    await lookup(note_id)
+    if source_note_id:
+        await lookup(source_note_id)
     latest_record = await lookup(agreement_id)
     latest_versions, _ = await _versions_and_approvals(agreement_id, latest_record)
     latest_baseline = active_baseline(latest_record.agreement, latest_versions)
     if latest_baseline is None or latest_baseline.version != baseline.version:
-        raise HTTPException(409, {"message": "A newer version was approved. Reload before retrying.", "note_id": note_id})
+        msg = "A newer version was approved. Reload before retrying."
+        raise HTTPException(409, {"message": msg, "note_id": source_note_id} if source_note_id else msg)
     current = latest_record.comparison
     active_current = current if (current and current.base_version == baseline.version) else None
     changed = (active_current is None) != (active_previous is None) or (
         active_current is not None and active_previous is not None and active_current.revision != active_previous.revision
     )
     if changed:
-        if active_current and active_current.note.note_id == note_id:
+        if active_current and source_note_id and active_current.note.note_id == source_note_id:
             return active_current
-        raise HTTPException(409, {"message": "Comparison changed. Reload before retrying.", "note_id": note_id})
+        msg = "Comparison changed. Reload before retrying."
+        raise HTTPException(409, {"message": msg, "note_id": source_note_id} if source_note_id else msg)
 
     revision = active_previous.revision + 1 if active_previous else 1
     next_num = max(
@@ -325,13 +335,14 @@ async def compare_note(
         max_term_number(latest_record.agreement, latest_versions, active_previous) + 1,
     )
     diff = compare(baseline, source, findings, next_num, revision)
-    # Keep the linked recording at least as recent as its comparison.
-    if note_id in records:
-        records[note_id] = records.pop(note_id)
-    next_id = next_num + sum(row.operation == "add" for row in diff.rows)
+    # Keep any linked voice recording at least as recent as its comparison.
     noted_ids = list(latest_record.compared_note_ids)
-    if note_id not in noted_ids:
-        noted_ids.append(note_id)
+    if source_note_id:
+        if source_note_id in records:
+            records[source_note_id] = records.pop(source_note_id)
+        if source_note_id not in noted_ids:
+            noted_ids.append(source_note_id)
+    next_id = next_num + sum(row.operation == "add" for row in diff.rows)
     updated_record = replace(latest_record, next_id=next_id, comparison=diff, compared_note_ids=noted_ids)
     if db.db_enabled():
         await asyncio.to_thread(
@@ -342,7 +353,7 @@ async def compare_note(
             agreement_json=updated_record.agreement.model_dump(mode="json") if updated_record.agreement else None,
             next_id=updated_record.next_id,
             comparison_json=diff.model_dump(mode="json"),
-            note_id=note_id,
+            note_id=source_note_id,
         )
     _cache_record(agreement_id, updated_record)
     return diff

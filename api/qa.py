@@ -342,7 +342,11 @@ async def answer_agreement(
         proposed_payload = {
             "version": proposed.version,
             "status": "draft",
-            "note_ref": f"note:{comparison.note.note_id}" if comparison.note.note_id else "comparison_note",
+            "note_ref": (
+                f"note:{comparison.note.note_id}"
+                if comparison.note.note_id
+                else f"comparison_note_{comparison.revision}"
+            ),
             "diff_rows": [
                 {
                     "id": row.id,

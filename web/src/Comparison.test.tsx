@@ -312,4 +312,156 @@ describe("ScopeDiff Phase 6A (Part 2)", () => {
     await user.click(screen.getByRole("button", { name: /New agreement/i }));
     expect(screen.getByRole("heading", { name: "Create an agreement" })).toBeInTheDocument();
   });
+
+  it("compares using Contract PDF and Manual input tabs with fallback and page citations", async () => {
+    const user = userEvent.setup();
+    const confirmedV1: Agreement = { ...baseAgreement, status: "confirmed" };
+    let currentComp: Comparison | null = null;
+    const seenCompareInputs: Array<{ hasFile: boolean; text: FormDataEntryValue | null }> = [];
+
+    const pdfComp: Comparison = {
+      agreement_id: "agr-cafe",
+      base_version: 1,
+      revision: 1,
+      audio_url: "",
+      note: {
+        kind: "pdf",
+        note_id: null,
+        transcript: null,
+        passages: [
+          { id: 1, text: "Add WhatsApp alerts on page 1.", page: 1, start_ms: null, end_ms: null },
+        ],
+      },
+      rows: [
+        {
+          id: "R1",
+          operation: "unchanged",
+          before: baseAgreement.terms[0],
+          after: baseAgreement.terms[0],
+          source_ids: [],
+          review: null,
+        },
+        {
+          id: "R5",
+          operation: "add",
+          before: null,
+          after: { id: "R5", kind: "included", text: "Send WhatsApp alerts", source_ids: [1], edited: false },
+          source_ids: [1],
+          review: "pending",
+        },
+      ],
+      outside_agreement: [],
+    };
+
+    const manualComp: Comparison = {
+      ...pdfComp,
+      revision: 2,
+      note: {
+        kind: "manual",
+        note_id: null,
+        transcript: null,
+        passages: [
+          { id: 1, text: "Priority phone support included.", page: null, start_ms: null, end_ms: null },
+        ],
+      },
+      rows: [
+        pdfComp.rows[0],
+        {
+          id: "R6",
+          operation: "add",
+          before: null,
+          after: { id: "R6", kind: "included", text: "Priority phone support", source_ids: [1], edited: false },
+          source_ids: [1],
+          review: "pending",
+        },
+      ],
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/contracts/create") return jsonResponse(baseAgreement);
+      if (url === "/api/contracts/agr-cafe/confirm") return jsonResponse(confirmedV1);
+      if (url === "/api/contracts/extract") {
+        const body = init?.body as FormData;
+        const file = body.get("file") as File;
+        if (file.name === "scanned.pdf") {
+          return jsonResponse({ detail: "No selectable text found. Upload a searchable PDF or enter manually." }, 422);
+        }
+        return jsonResponse(pdfComp.note);
+      }
+      if (url === "/api/contracts/agr-cafe/versions") {
+        return jsonResponse({
+          agreement_id: "agr-cafe",
+          current_baseline_version: 1,
+          latest_approved_version: null,
+          versions: [],
+          approvals: [],
+        });
+      }
+      if (url === "/api/contracts/agr-cafe/compare") {
+        const body = init?.body as FormData;
+        seenCompareInputs.push({ hasFile: Boolean(body.get("file")), text: body.get("text") });
+        currentComp = body.get("text") ? manualComp : pdfComp;
+        return jsonResponse(currentComp);
+      }
+      if (url === "/api/contracts/agr-cafe/draft") {
+        if (!currentComp) return jsonResponse({ detail: "Not found" }, 404);
+        return jsonResponse({
+          agreement_id: "agr-cafe",
+          version: 2,
+          revision: currentComp.revision,
+          status: "draft",
+          note_id: null,
+          terms: currentComp.rows
+            .map((r) => r.after)
+            .filter(Boolean)
+            .map((t, i) => ({ ...t, source: i === 0 ? "baseline" : "note" })),
+        });
+      }
+      return jsonResponse({ detail: "Not found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<App />);
+    await user.click(screen.getByRole("tab", { name: /^Create an agreement/i }));
+    await user.click(screen.getByRole("tab", { name: /^Manual input/i }));
+    await user.type(screen.getByLabelText("Agreed specifications"), "Table booking requires login.");
+    await user.click(screen.getByRole("button", { name: /Create V1 draft/i }));
+    await user.click(await screen.findByRole("button", { name: /Confirm V1 baseline/i }));
+    await user.click(await screen.findByRole("button", { name: /Compare voice note/i }));
+
+    // Compare via Contract PDF: first test previewing a scanned PDF -> Enter manually fallback, then valid PDF
+    await user.click(screen.getByRole("tab", { name: /^Contract PDF/i }));
+    const scannedPdf = new File(["%PDF"], "scanned.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText("Contract PDF file"), scannedPdf);
+    await user.click(screen.getByRole("button", { name: /Preview extracted pages/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/No selectable text found/i);
+    await user.click(screen.getByRole("button", { name: /Enter manually/i }));
+    expect(screen.getByLabelText("Update specifications")).toBeInTheDocument();
+
+    // Switch back to Contract PDF, preview & compare valid PDF
+    await user.click(screen.getByRole("tab", { name: /^Contract PDF/i }));
+    const addendumPdf = new File(["%PDF-1.4"], "addendum.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText("Contract PDF file"), addendumPdf);
+    await user.click(screen.getByRole("button", { name: /Preview extracted pages/i }));
+    expect(await screen.findByText(/PDF Preview \(1 passages\)/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Compare with baseline/i }));
+
+    expect(await screen.findByText("Send WhatsApp alerts")).toBeInTheDocument();
+    expect(screen.getByLabelText("Comparison Contract PDF")).toBeInTheDocument();
+    expect(screen.getByText("p.1")).toBeInTheDocument();
+
+    // Replace PDF comparison via Manual input tab
+    await user.click(screen.getByRole("button", { name: /Compare another note/i }));
+    await user.click(screen.getByRole("tab", { name: /^Manual input/i }));
+    await user.type(screen.getByLabelText("Update specifications"), "Priority phone support included.");
+    await user.click(screen.getByRole("button", { name: /Compare with baseline/i }));
+
+    expect(await screen.findByText("Priority phone support")).toBeInTheDocument();
+    expect(screen.getByLabelText("Comparison Update")).toBeInTheDocument();
+    expect(seenCompareInputs).toEqual([
+      { hasFile: true, text: null },
+      { hasFile: false, text: "Priority phone support included." },
+    ]);
+  });
 });

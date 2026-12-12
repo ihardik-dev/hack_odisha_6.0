@@ -14,10 +14,11 @@ import {
   type DiffReviewState,
   type DiffRow,
   type ProposedAgreement,
+  type SourceInput,
   type TermKind,
 } from "../api";
 import { formatMs, SourceEvidenceRail } from "./SourceEvidenceRail";
-import { VoiceNoteInput } from "./VoiceNoteInput";
+import { SourceInputTabs } from "./SourceInputTabs";
 
 interface ComparisonWorkspaceProps {
   agreement: Agreement;
@@ -63,7 +64,6 @@ export function ComparisonWorkspace({
   const activeBaseVer = baselineVersion ?? agreement.version;
   const [viewMode, setViewMode] = useState<DiffViewMode>("diff");
   const [replacing, setReplacing] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
   const showUploadForm = replacing || comparison === null;
 
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
@@ -99,7 +99,7 @@ export function ComparisonWorkspace({
     setHighlightedPassages([]);
   }
 
-  async function runCompare(input: { file: File } | { note_id: string }) {
+  async function runCompare(input: SourceInput): Promise<boolean> {
     setBusy(true);
     setError(null);
     setIsConflict(false);
@@ -110,21 +110,13 @@ export function ComparisonWorkspace({
         replace_revision: comparison?.revision,
       });
       await syncDraft(comp);
-      setFile(null);
+      return true;
     } catch (err) {
-      applyFailure(err, "Could not compare this voice note.");
+      applyFailure(err, "Could not compare against this baseline.");
+      return false;
     } finally {
       setBusy(false);
     }
-  }
-
-  async function handleUploadSubmit(event: FormEvent) {
-    event.preventDefault();
-    if (!file) {
-      setError("Select a later voice recording to compare.");
-      return;
-    }
-    await runCompare({ file });
   }
 
   async function handleReloadDiff() {
@@ -252,10 +244,10 @@ export function ComparisonWorkspace({
                 <h2 className="page-title" style={{ fontSize: "18px" }}>
                   {comparison
                     ? "Replace active comparison"
-                    : `Compare a voice note against V${activeBaseVer}`}
+                    : `Compare an update against V${activeBaseVer}`}
                 </h2>
                 <p className="page-subtitle">
-                  Upload a later client recording to generate a Git-style comparison and updated draft.
+                  Upload or record a voice note, upload a contract PDF, or type specifications to generate a Git-style comparison and updated draft.
                 </p>
               </div>
               {comparison && (
@@ -269,11 +261,38 @@ export function ComparisonWorkspace({
               )}
             </div>
 
-            <div className="card-body stack-md">
-              {error && (
-                <div className="alert alert-error" role="alert">
-                  <span>{error}</span>
-                  <div className="row-wrap">
+            <div className="card-body">
+              <SourceInputTabs
+                tabListAriaLabel="Comparison source"
+                reusableNote={reusableNote}
+                reuseHeading="Reuse analysed voice note"
+                reuseButtonLabel="Compare this note"
+                voiceDescription="Upload, record, or reuse analysed note"
+                pdfDescription="Extract text with page references"
+                manualDescription="Type or paste updated specifications"
+                voiceInputAriaLabel="Comparison audio file"
+                voiceIdlePrompt="Upload or record a later voice note (WAV, MP3, M4A, WebM)"
+                manualFieldLabel="Update specifications"
+                manualPlaceholder="Guest booking allowed without login. Add WhatsApp confirmations. Budget INR 20000."
+                submitLabel="Compare with baseline"
+                submittingLabels={{
+                  voice: "Comparing with baseline…",
+                  pdf: "Comparing PDF with baseline…",
+                  manual: "Comparing with baseline…",
+                  reuse: "Comparing…",
+                }}
+                submitIcon={<GitCompare size={15} aria-hidden="true" />}
+                busy={busy}
+                error={error}
+                onError={(msg) => {
+                  setError(msg);
+                  if (!msg) {
+                    setIsConflict(false);
+                    setRetryNoteId(null);
+                  }
+                }}
+                extraErrorActions={
+                  <>
                     {retryNoteId && (
                       <button
                         type="button"
@@ -296,45 +315,10 @@ export function ComparisonWorkspace({
                         Reload latest
                       </button>
                     )}
-                  </div>
-                </div>
-              )}
-
-              {reusableNote && (
-                <div className="inset-card row-wrap" style={{ justifyContent: "space-between" }}>
-                  <div className="stack-sm" style={{ gap: "2px" }}>
-                    <strong style={{ fontSize: "13.5px" }}>Reuse analysed voice note</strong>
-                    <span style={{ fontSize: "12.5px", color: "var(--ink-secondary)" }}>
-                      {reusableNote.summary}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={busy}
-                    onClick={() => runCompare({ note_id: reusableNote.note_id })}
-                  >
-                    {busy ? "Comparing…" : "Compare this note"}
-                  </button>
-                </div>
-              )}
-
-              <form className="stack-md" onSubmit={handleUploadSubmit}>
-                <VoiceNoteInput
-                  file={file}
-                  onFileChange={setFile}
-                  inputAriaLabel="Comparison audio file"
-                  idlePrompt="Upload a later voice note (WAV, MP3, M4A, WebM)"
-                  disabled={busy}
-                />
-
-                <div className="row-wrap" style={{ justifyContent: "flex-end" }}>
-                  <button type="submit" className="btn btn-primary" disabled={busy || !file}>
-                    <GitCompare size={15} aria-hidden="true" />
-                    {busy ? "Comparing with baseline…" : "Compare with baseline"}
-                  </button>
-                </div>
-              </form>
+                  </>
+                }
+                onSubmit={runCompare}
+              />
             </div>
           </section>
         )}
@@ -580,7 +564,7 @@ export function ComparisonWorkspace({
                                     <span
                                       className={`pill ${term.source === "note" ? "pill-approved" : ""}`}
                                     >
-                                      {term.source === "note" ? "From voice note" : `From V${comparison.base_version}`}
+                                      {term.source === "note" ? "From update" : `From V${comparison.base_version}`}
                                     </span>
                                     {term.edited && <span className="pill">Edited</span>}
                                   </div>
@@ -602,8 +586,14 @@ export function ComparisonWorkspace({
 
       {comparison ? (
         <SourceEvidenceRail
-          title="Comparison Voice Note"
-          sourceKind="voice"
+          title={
+            comparison.note.kind === "voice"
+              ? "Comparison Voice Note"
+              : comparison.note.kind === "pdf"
+                ? "Comparison Contract PDF"
+                : "Comparison Update"
+          }
+          sourceKind={comparison.note.kind}
           noteId={comparison.note.note_id}
           playbackLabel={comparison.note.transcript?.playback}
           durationMs={comparison.note.transcript?.duration_ms}
@@ -615,9 +605,10 @@ export function ComparisonWorkspace({
         <aside className="inset-card stack-sm">
           <h3 className="section-label" style={{ margin: 0 }}>How comparison works</h3>
           <ul className="bullet-list">
-            <li>Omission alone changes nothing — unmentioned V1 clauses stay intact.</li>
+            <li>Compare a voice note, contract PDF, or typed update against your confirmed baseline.</li>
+            <li>Omission alone changes nothing — unmentioned baseline clauses stay intact.</li>
             <li>Price enquiries and deferred requests stay in <strong>Others / Outside agreement</strong>.</li>
-            <li>Every finding links back to its transcript passage and playable audio.</li>
+            <li>Every finding links back to its transcript clip, PDF page, or text passage.</li>
           </ul>
         </aside>
       )}
