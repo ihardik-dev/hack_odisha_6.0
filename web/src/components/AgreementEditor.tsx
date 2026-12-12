@@ -14,12 +14,19 @@ import { SourceEvidenceRail } from "./SourceEvidenceRail";
 
 interface AgreementEditorProps {
   agreement: Agreement;
+  baselineVersion?: number;
   onUpdated: (agreement: Agreement) => void;
   onReset: () => void;
   onOpenCompare?: () => void;
 }
 
-export function AgreementEditor({ agreement, onUpdated, onReset, onOpenCompare }: AgreementEditorProps) {
+export function AgreementEditor({
+  agreement,
+  baselineVersion = agreement.version,
+  onUpdated,
+  onReset,
+  onOpenCompare,
+}: AgreementEditorProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editKind, setEditKind] = useState<TermKind>("included");
   const [editText, setEditText] = useState("");
@@ -456,11 +463,11 @@ export function AgreementEditor({ agreement, onUpdated, onReset, onOpenCompare }
               ) : (
                 <div className="alert alert-info" style={{ width: "100%", alignItems: "center" }}>
                   <span>
-                    V1 baseline is frozen. Compare a later client voice note against this baseline to generate V2.
+                    V1 baseline is frozen. Compare a later update (voice note, PDF, or manual input) against V{baselineVersion} to generate V{baselineVersion + 1}.
                   </span>
                   {onOpenCompare && (
                     <button type="button" className="btn btn-primary btn-sm" onClick={onOpenCompare}>
-                      Compare voice note
+                      Compare update
                     </button>
                   )}
                 </div>

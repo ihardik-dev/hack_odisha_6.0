@@ -201,7 +201,7 @@ describe("ScopeDiff Phase 6A (Part 2)", () => {
     await user.click(screen.getByRole("button", { name: /Create V1 draft/i }));
 
     await user.click(await screen.findByRole("button", { name: /Confirm V1 baseline/i }));
-    await user.click(await screen.findByRole("button", { name: /Compare voice note/i }));
+    await user.click(await screen.findByRole("button", { name: /Compare update/i }));
 
     const wav = new File([new Uint8Array([1, 2, 3])], "later.wav", { type: "audio/wav" });
     await user.upload(screen.getByLabelText("Comparison audio file"), wav);
@@ -289,7 +289,7 @@ describe("ScopeDiff Phase 6A (Part 2)", () => {
     await user.type(screen.getByLabelText("Agreed specifications"), "Table booking.");
     await user.click(screen.getByRole("button", { name: /Create V1 draft/i }));
 
-    await user.click(await screen.findByRole("button", { name: /Compare voice note/i }));
+    await user.click(await screen.findByRole("button", { name: /Compare update/i }));
     const wav = new File([new Uint8Array([1, 2])], "note2.wav", { type: "audio/wav" });
     await user.upload(screen.getByLabelText("Comparison audio file"), wav);
     await user.click(screen.getByRole("button", { name: /Compare with baseline/i }));
@@ -428,7 +428,7 @@ describe("ScopeDiff Phase 6A (Part 2)", () => {
     await user.type(screen.getByLabelText("Agreed specifications"), "Table booking requires login.");
     await user.click(screen.getByRole("button", { name: /Create V1 draft/i }));
     await user.click(await screen.findByRole("button", { name: /Confirm V1 baseline/i }));
-    await user.click(await screen.findByRole("button", { name: /Compare voice note/i }));
+    await user.click(await screen.findByRole("button", { name: /Compare update/i }));
 
     // Compare via Contract PDF: first test previewing a scanned PDF -> Enter manually fallback, then valid PDF
     await user.click(screen.getByRole("tab", { name: /^Contract PDF/i }));

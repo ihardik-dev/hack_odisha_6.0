@@ -225,7 +225,7 @@ describe("ScopeDiff Phase 6A (Part 3)", () => {
     await user.click(screen.getByRole("button", { name: /Create V1 draft/i }));
 
     await user.click(await screen.findByRole("button", { name: /Confirm V1 baseline/i }));
-    await user.click(await screen.findByRole("button", { name: /Compare voice note/i }));
+    await user.click(await screen.findByRole("button", { name: /Compare update/i }));
     const wav = new File([new Uint8Array([1, 2])], "note2.wav", { type: "audio/wav" });
     await user.upload(screen.getByLabelText("Comparison audio file"), wav);
     await user.click(screen.getByRole("button", { name: /Compare with baseline/i }));
@@ -263,6 +263,10 @@ describe("ScopeDiff Phase 6A (Part 3)", () => {
     await user.click(screen.getByRole("tab", { name: /^V1\s+Baseline/i }));
     expect(screen.getByText("Table booking requires login")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Approve V1/i })).not.toBeInTheDocument();
+
+    // Baseline (V1) tab banner should now target V2 -> V3
+    await user.click(screen.getByRole("tab", { name: /Baseline \(V1\)/i }));
+    expect(await screen.findByText(/against V2 to generate V3/i)).toBeInTheDocument();
 
     // Switching to Compare tab is now ready to compare against V2 for V3
     await user.click(screen.getByRole("tab", { name: /Compare & V3 Draft/i }));

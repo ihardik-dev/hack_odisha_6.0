@@ -316,6 +316,7 @@ export function App() {
               <AgreementEditor
                 key={agreement.id}
                 agreement={agreement}
+                baselineVersion={latestApprovedVersion ?? agreement.version}
                 onUpdated={setAgreement}
                 onReset={() => {
                   setAgreement(null);
