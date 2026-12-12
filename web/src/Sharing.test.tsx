@@ -244,7 +244,7 @@ describe("ScopeDiff Phase 6A (Part 3)", () => {
     expect(urlInput).toHaveValue(`${window.location.origin}/share/tok-v2`);
 
     await user.click(screen.getByRole("button", { name: /Open client view/i }));
-    expect(await screen.findByText(/ScopeDiff · Shared Agreement/i)).toBeInTheDocument();
+    expect(await screen.findByText(/· Shared Agreement/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Download PDF/i })).toHaveAttribute("href", "/api/share/tok-v2/pdf");
     // Privacy check: zero outside chatter or audio player in client view
     expect(screen.queryByText(/Razorpay/i)).not.toBeInTheDocument();

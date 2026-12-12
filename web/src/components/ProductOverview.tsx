@@ -156,7 +156,7 @@ export function ProductOverview({ onSelectWorkflow }: ProductOverviewProps) {
           className="product-eyebrow"
           onClick={() => onSelectWorkflow("agreement")}
         >
-          <span>ScopeDiff Platform</span>
+          <span>Verbatim Platform</span>
           <span aria-hidden="true">·</span>
           <span className="product-eyebrow-link">
             Start drafting V1 <ArrowRight size={14} aria-hidden="true" />
@@ -164,7 +164,7 @@ export function ProductOverview({ onSelectWorkflow }: ProductOverviewProps) {
         </button>
 
         <h1 id="product-overview-heading" className="product-title">
-          Everything ScopeDiff can do.
+          Everything Verbatim can do.
         </h1>
 
         <p className="product-subtitle">

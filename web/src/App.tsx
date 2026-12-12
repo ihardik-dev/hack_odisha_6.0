@@ -201,14 +201,13 @@ export function App() {
           <button
             type="button"
             className="brand brand-btn"
-            aria-label="ScopeDiff home"
+            aria-label="Verbatim home"
             onClick={() => {
               setShowProduct(false);
               setShowSavedAgreements(false);
             }}
           >
-            <span className="brand-mark" aria-hidden="true">SD</span>
-            <span>ScopeDiff</span>
+            <span className="brand-wordmark">Verbatim</span>
           </button>
 
           <div className="topbar-right">

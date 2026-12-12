@@ -44,7 +44,9 @@ describe("Notion-inspired layout, centered logo, and Product overview", () => {
 
     const header = document.querySelector<HTMLElement>("header.topbar")!;
     expect(within(header).getByRole("button", { name: /^Product$/i })).toBeInTheDocument();
-    expect(within(header).getByRole("button", { name: /ScopeDiff home/i })).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: /Verbatim home/i })).toBeInTheDocument();
+    expect(within(header).getByText("Verbatim")).toBeInTheDocument();
+    expect(header.querySelector("svg.brand-svg")).toBeNull();
     expect(header).not.toHaveTextContent(/V1 Draft|Rev \d+|Workspace ready/i);
 
     expect(
@@ -111,7 +113,7 @@ describe("Notion-inspired layout, centered logo, and Product overview", () => {
 
     // Open Product view and filter capabilities
     await user.click(screen.getByRole("button", { name: /^Product$/i }));
-    expect(screen.getByRole("heading", { name: "Everything ScopeDiff can do." })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Everything Verbatim can do." })).toBeInTheDocument();
     expect(screen.getByText("9 capabilities")).toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: "Voice & Capture" }));
@@ -123,8 +125,8 @@ describe("Notion-inspired layout, centered logo, and Product overview", () => {
     await user.click(screen.getByRole("tab", { name: "All" }));
     expect(screen.getByText("9 capabilities")).toBeInTheDocument();
 
-    // Clicking centered ScopeDiff logo returns to workspace WITHOUT losing active draft
-    await user.click(screen.getByRole("button", { name: /ScopeDiff home/i }));
+    // Clicking centered Verbatim logo returns to workspace WITHOUT losing active draft
+    await user.click(screen.getByRole("button", { name: /Verbatim home/i }));
     expect(screen.getByText("Agreement V1")).toBeInTheDocument();
 
     // Clicking New agreement clears draft and restores Hero
@@ -142,7 +144,7 @@ describe("Notion-inspired layout, centered logo, and Product overview", () => {
     await user.click(screen.getByRole("button", { name: /Summarise a note/i }));
 
     expect(
-      screen.queryByRole("heading", { name: "Everything ScopeDiff can do." }),
+      screen.queryByRole("heading", { name: "Everything Verbatim can do." }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /^Summarise a conversation/i })).toHaveAttribute(
       "aria-selected",

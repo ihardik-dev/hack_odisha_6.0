@@ -63,17 +63,20 @@ export function ShareViewer({ token, onBackToWorkspace, onApproved }: ShareViewe
     <div>
       <header className="topbar">
         <div className="topbar-inner">
+          <div />
           <div className="brand">
-            <span className="brand-mark" aria-hidden="true">SD</span>
-            <span>ScopeDiff · Shared Agreement</span>
+            <span className="brand-wordmark">Verbatim</span>
+            <span className="brand-sub">· Shared Agreement</span>
           </div>
 
-          {onBackToWorkspace && (
-            <button type="button" className="btn btn-sm" onClick={onBackToWorkspace}>
-              <ArrowLeft size={14} aria-hidden="true" />
-              Back to workspace
-            </button>
-          )}
+          <div className="topbar-right">
+            {onBackToWorkspace && (
+              <button type="button" className="btn btn-sm" onClick={onBackToWorkspace}>
+                <ArrowLeft size={14} aria-hidden="true" />
+                Back to workspace
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
