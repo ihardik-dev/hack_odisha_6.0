@@ -18,6 +18,7 @@ import { AskAiPanel } from "./components/AskAiPanel";
 import { ComparisonWorkspace } from "./components/ComparisonWorkspace";
 import { ConversationWorkspace } from "./components/ConversationWorkspace";
 import { CreateAgreementPanel } from "./components/CreateAgreementPanel";
+import { LandingPreview } from "./components/LandingPreview";
 import { ProductOverview } from "./components/ProductOverview";
 import { SavedAgreementsPanel } from "./components/SavedAgreementsPanel";
 import { ShareViewer } from "./components/ShareViewer";
@@ -34,35 +35,6 @@ const WORKFLOW_ACTIONS: Array<{
 }> = [
   { id: "agreement", label: "Create an agreement", tone: "dark", icon: FileCheck2 },
   { id: "conversation", label: "Summarise a conversation", tone: "light", icon: MessageSquareText },
-];
-
-const LANDING_STEPS: Array<{
-  step: string;
-  label: string;
-  title: string;
-  description: string;
-}> = [
-  {
-    step: "01",
-    label: "Capture",
-    title: "Voice, PDF, or typed specs",
-    description:
-      "Transcribe English, Hindi, or Hinglish recordings, extract contract PDFs with page numbers, or paste specifications directly.",
-  },
-  {
-    step: "02",
-    label: "Diff",
-    title: "Git-style scope comparison",
-    description:
-      "Compare later recordings or documents against your V1 baseline with + / − diffs while holding side remarks separate.",
-  },
-  {
-    step: "03",
-    label: "Approve",
-    title: "Versioned sign-off & Ask AI",
-    description:
-      "Share V1/V2/V3 links for one-action client approval, download labeled PDFs, and verify answers with clickable citations.",
-  },
 ];
 
 function parseShareToken(pathname: string): string | null {
@@ -288,13 +260,14 @@ export function App() {
                 {WORKFLOW_ACTIONS.map((action) => {
                   const Icon = action.icon;
                   const isActive = workspaceEntered && section === action.id;
+                  const tone = (isLandingHero ? action.id === "agreement" : isActive) ? "dark" : "light";
                   return (
                     <button
                       key={action.id}
                       type="button"
                       role="tab"
                       aria-selected={isActive}
-                      className={`hero-pill hero-pill-${action.tone}${isActive ? " active" : ""}`}
+                      className={`hero-pill hero-pill-${tone}${isActive ? " active" : ""}`}
                       onClick={() => {
                         setSection(action.id);
                         setWorkspaceEntered(true);
@@ -307,22 +280,7 @@ export function App() {
                 })}
               </div>
 
-              {isLandingHero && (
-                <div className="workflow-strip" aria-label="How Verbatim works">
-                  {LANDING_STEPS.map((item) => (
-                    <article key={item.step} className="workflow-step-card">
-                      <div className="workflow-step-head">
-                        <span className="code-chip">{item.step}</span>
-                        <span className="section-label" style={{ margin: 0 }}>
-                          {item.label}
-                        </span>
-                      </div>
-                      <h2 className="workflow-step-title">{item.title}</h2>
-                      <p className="workflow-step-desc">{item.description}</p>
-                    </article>
-                  ))}
-                </div>
-              )}
+              {isLandingHero && <LandingPreview />}
             </section>
 
         {!isLandingHero && (

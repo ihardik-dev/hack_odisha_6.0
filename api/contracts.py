@@ -23,8 +23,8 @@ from .providers import Client, api_key
 from .qa import AskQuestion, AskResponse, answer_agreement, answer_conversation
 from .sharing import (
     AgreementVersion, ApprovalRequest, ShareLinkResponse, ShareRequest, VersionHistory,
-    active_baseline, build_approval_info, build_version_view, draft_key_for, max_term_number,
-    resolve_versions,
+    active_baseline, attach_changes_for_view, build_approval_info, build_version_view,
+    draft_key_for, max_term_number, resolve_versions,
 )
 from .speech import OutputFormat, Transcript, transcribe
 
@@ -572,14 +572,20 @@ async def _approve_displayed(
             matching_apr = next((a for a in raw_approvals if int(a["version"]) == target_version), None)
             if matching_apr is None:
                 matching_apr = {"version": target_version, "decision": decision, "channel": channel}
-            return build_version_view(
-                agreement_id=agreement_id,
-                version=target_version,
-                revision=int(snap.get("revision") or expected_revision),
-                status="approved",
-                terms=snap.get("terms", []),
-                approval=build_approval_info(matching_apr),
-                created_at=row.get("created_at"),
+            prior_views, _, _, _ = resolve_versions(
+                record.agreement, raw_versions, raw_approvals, record.comparison,
+            )
+            return attach_changes_for_view(
+                build_version_view(
+                    agreement_id=agreement_id,
+                    version=target_version,
+                    revision=int(snap.get("revision") or expected_revision),
+                    status="approved",
+                    terms=snap.get("terms", []),
+                    approval=build_approval_info(matching_apr),
+                    created_at=row.get("created_at"),
+                ),
+                prior_views,
             )
 
     if target_version <= latest_approved:
@@ -626,15 +632,21 @@ async def _approve_displayed(
                 agreement_id,
                 replace(record, agreement=record.agreement.model_copy(update={"status": "confirmed"})),
             )
+        prior_views, _, _, _ = resolve_versions(
+            record.agreement, raw_versions, raw_approvals, record.comparison,
+        )
         snap = saved_ver.get("snapshot_json") or snapshot_json
-        return build_version_view(
-            agreement_id=agreement_id,
-            version=int(saved_ver["version"]),
-            revision=int(snap.get("revision") or expected_revision),
-            status="approved",
-            terms=snap.get("terms", []),
-            approval=build_approval_info(saved_apr),
-            created_at=saved_ver.get("created_at"),
+        return attach_changes_for_view(
+            build_version_view(
+                agreement_id=agreement_id,
+                version=int(saved_ver["version"]),
+                revision=int(snap.get("revision") or expected_revision),
+                status="approved",
+                terms=snap.get("terms", []),
+                approval=build_approval_info(saved_apr),
+                created_at=saved_ver.get("created_at"),
+            ),
+            prior_views,
         )
 
     # In-memory fallback mirroring the exact Postgres transaction guarantees.
@@ -675,14 +687,18 @@ async def _approve_displayed(
         agreement_id,
         replace(record, agreement=updated_agr, versions=versions, approvals=approvals),
     )
-    return build_version_view(
-        agreement_id=agreement_id,
-        version=target_version,
-        revision=live_revision,
-        status="approved",
-        terms=snap_terms,
-        approval=build_approval_info(apr_row),
-        created_at=now_iso,
+    resolved_views, _, _, _ = resolve_versions(updated_agr, versions, approvals, record.comparison)
+    return attach_changes_for_view(
+        build_version_view(
+            agreement_id=agreement_id,
+            version=target_version,
+            revision=live_revision,
+            status="approved",
+            terms=snap_terms,
+            approval=build_approval_info(apr_row),
+            created_at=now_iso,
+        ),
+        resolved_views,
     )
 
 
@@ -872,6 +888,9 @@ async def _load_share_link(token: str) -> tuple[dict[str, Any], ShareLinkRespons
                     superseded = True
             except HTTPException:
                 superseded = True
+
+    if display_view.changes is None:
+        attach_changes_for_view(display_view, versions)
 
     return link, ShareLinkResponse(
         token=token,

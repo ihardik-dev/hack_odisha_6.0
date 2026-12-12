@@ -177,6 +177,22 @@ export function VersionsWorkspace({
                           ? "Baseline"
                           : "Draft"}
                     </span>
+                    {ver.changes && (
+                      <span className="chip-delta mono">
+                        {ver.changes.added_count > 0 && (
+                          <span className="commit-stat-add">+{ver.changes.added_count}</span>
+                        )}
+                        {ver.changes.modified_count > 0 && (
+                          <span className="commit-stat-mod">~{ver.changes.modified_count}</span>
+                        )}
+                        {ver.changes.removed_count > 0 && (
+                          <span className="commit-stat-rem">−{ver.changes.removed_count}</span>
+                        )}
+                        {ver.changes.added_count + ver.changes.modified_count + ver.changes.removed_count === 0 && (
+                          <span>0</span>
+                        )}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -194,6 +210,7 @@ export function VersionsWorkspace({
           <SharedDocumentView
             versionView={currentView}
             pdfUrl={contractPdfUrl(agreement.id, currentView.version)}
+            initialView={currentView.changes?.previous_version != null ? "changes" : "document"}
             canApprove={canApproveSelected}
             approving={busy}
             onApprove={handleApprove}

@@ -163,6 +163,22 @@ export interface ApprovalInfo {
   verification_note: string;
 }
 
+export interface VersionDiffRow {
+  id: string;
+  operation: DiffOperation;
+  before: SharedTerm | null;
+  after: SharedTerm | null;
+}
+
+export interface VersionChanges {
+  previous_version: number | null;
+  added_count: number;
+  modified_count: number;
+  removed_count: number;
+  unchanged_count: number;
+  rows: VersionDiffRow[];
+}
+
 export interface AgreementVersion {
   agreement_id: string;
   version: number;
@@ -172,6 +188,7 @@ export interface AgreementVersion {
   terms: SharedTerm[];
   approval: ApprovalInfo | null;
   created_at: string | null;
+  changes?: VersionChanges | null;
 }
 
 export interface VersionHistory {

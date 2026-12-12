@@ -38,7 +38,7 @@ describe("Notion-inspired layout, centered logo, and Product overview", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders centered brand, Product nav, hero quote/subtitle, and keeps Create dark & Summarise light across switches", async () => {
+  it("renders centered brand, Product nav, hero quote/subtitle, and highlights the opened workflow pill as dark", async () => {
     const user = userEvent.setup();
     render(<App />);
 
@@ -67,21 +67,20 @@ describe("Notion-inspired layout, centered logo, and Product overview", () => {
     expect(startTabs[1]).toHaveClass("hero-pill-light");
     expect(startTabs[1]).toHaveAttribute("aria-selected", "false");
 
-    // Pure landing Hero shows 3-step workflow strip and hides workspace forms until a pill is clicked
-    expect(screen.getByText("Voice, PDF, or typed specs")).toBeInTheDocument();
-    expect(screen.getByText("Git-style scope comparison")).toBeInTheDocument();
-    expect(screen.getByText("Versioned sign-off & Ask AI")).toBeInTheDocument();
+    // Pure landing Hero shows framed Live Diff preview and hides workspace forms until a pill is clicked
+    expect(screen.getByRole("region", { name: "Sample Verbatim scope comparison" })).toBeInTheDocument();
+    expect(screen.getByText("Git-Style Scope Diff")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Create an agreement" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Summarise a conversation" })).not.toBeInTheDocument();
 
-    // Clicking Summarise opens conversation workspace, slides hero copy shut, and hides workflow strip
+    // Clicking Summarise opens conversation workspace and makes Summarise the dark pill
     await user.click(startTabs[1]);
-    expect(startTabs[0]).toHaveClass("hero-pill-dark");
+    expect(startTabs[0]).toHaveClass("hero-pill-light");
     expect(startTabs[0]).toHaveAttribute("aria-selected", "false");
-    expect(startTabs[1]).toHaveClass("hero-pill-light");
+    expect(startTabs[1]).toHaveClass("hero-pill-dark");
     expect(startTabs[1]).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("heading", { name: "Summarise a conversation" })).toBeInTheDocument();
-    expect(screen.queryByText("Voice, PDF, or typed specs")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Sample Verbatim scope comparison" })).not.toBeInTheDocument();
     expect(document.querySelector(".hero-copy-wrap")).toHaveClass("is-collapsed");
     expect(
       screen.queryByRole("heading", { name: "Turn client conversations into living agreements." }),

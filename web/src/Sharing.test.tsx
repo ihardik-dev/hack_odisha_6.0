@@ -403,4 +403,159 @@ describe("ScopeDiff Phase 6A (Part 3)", () => {
     await waitFor(() => expect(screen.getAllByText("V1 Approved").length).toBeGreaterThan(0));
     expect(screen.getByRole("tab", { name: /Compare & V2 Draft/i })).toBeInTheDocument();
   });
+
+  it("displays GitHub-commit-style changes vs previous version even after approval, plus unchanged toggle and zero-diff state", async () => {
+    const user = userEvent.setup();
+
+    const v1Approved: AgreementVersion = {
+      agreement_id: "agr-hist",
+      version: 1,
+      revision: 1,
+      status: "approved",
+      label: "V1 Approved",
+      terms: [
+        { id: "R1", kind: "included", text: "Table booking included", edited: false },
+        { id: "R2", kind: "excluded", text: "Online payments excluded", edited: false },
+        { id: "R3", kind: "financial", text: "Old retainer INR 5000", edited: false },
+      ],
+      approval: {
+        version: 1,
+        decision: "approved",
+        channel: "direct",
+        recorded_at: "2026-12-12T10:00:00Z",
+        verification_note: "Recorded without login; approver identity is not verified.",
+      },
+      created_at: "2026-12-12T10:00:00Z",
+      changes: {
+        previous_version: null,
+        added_count: 3,
+        modified_count: 0,
+        removed_count: 0,
+        unchanged_count: 0,
+        rows: [
+          { id: "R1", operation: "add", before: null, after: { id: "R1", kind: "included", text: "Table booking included", edited: false } },
+          { id: "R2", operation: "add", before: null, after: { id: "R2", kind: "excluded", text: "Online payments excluded", edited: false } },
+          { id: "R3", operation: "add", before: null, after: { id: "R3", kind: "financial", text: "Old retainer INR 5000", edited: false } },
+        ],
+      },
+    };
+
+    const v2Approved: AgreementVersion = {
+      agreement_id: "agr-hist",
+      version: 2,
+      revision: 2,
+      status: "approved",
+      label: "V2 Approved",
+      terms: [
+        { id: "R1", kind: "included", text: "Table booking included", edited: false },
+        { id: "R2", kind: "included", text: "UPI payments enabled", edited: true },
+        { id: "R4", kind: "deadline", text: "Delivery Jan 20", edited: false },
+      ],
+      approval: {
+        version: 2,
+        decision: "approved",
+        channel: "link",
+        recorded_at: "2026-12-12T12:00:00Z",
+        verification_note: "Approved via share link without login; link clicker identity is not verified.",
+      },
+      created_at: "2026-12-12T12:00:00Z",
+      changes: {
+        previous_version: 1,
+        added_count: 1,
+        modified_count: 1,
+        removed_count: 1,
+        unchanged_count: 1,
+        rows: [
+          { id: "R1", operation: "unchanged", before: v1Approved.terms[0], after: v1Approved.terms[0] },
+          { id: "R2", operation: "modify", before: v1Approved.terms[1], after: { id: "R2", kind: "included", text: "UPI payments enabled", edited: true } },
+          { id: "R4", operation: "add", before: null, after: { id: "R4", kind: "deadline", text: "Delivery Jan 20", edited: false } },
+          { id: "R3", operation: "remove", before: v1Approved.terms[2], after: null },
+        ],
+      },
+    };
+
+    const v3ApprovedEmptyDiff: AgreementVersion = {
+      ...v2Approved,
+      version: 3,
+      revision: 1,
+      label: "V3 Approved",
+      changes: {
+        previous_version: 2,
+        added_count: 0,
+        modified_count: 0,
+        removed_count: 0,
+        unchanged_count: 3,
+        rows: v2Approved.terms.map((t) => ({ id: t.id, operation: "unchanged", before: t, after: t })),
+      },
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/contracts/create") {
+        return jsonResponse({
+          id: "agr-hist",
+          version: 1,
+          revision: 1,
+          status: "confirmed",
+          source: { kind: "manual", note_id: null, transcript: null, passages: [{ id: 1, text: "Table booking", page: null, start_ms: null, end_ms: null }] },
+          terms: [{ id: "R1", kind: "included", text: "Table booking included", source_ids: [1], edited: false }],
+          outside_agreement: [],
+        });
+      }
+      if (url === "/api/contracts/agr-hist/versions") {
+        return jsonResponse({
+          agreement_id: "agr-hist",
+          current_baseline_version: 3,
+          latest_approved_version: 3,
+          versions: [v1Approved, v2Approved, v3ApprovedEmptyDiff],
+          approvals: [v1Approved.approval!, v2Approved.approval!, v3ApprovedEmptyDiff.approval!],
+        });
+      }
+      if (url === "/api/contracts/agr-hist/diff" || url === "/api/contracts/agr-hist/draft") {
+        return jsonResponse({ detail: "No draft" }, 404);
+      }
+      return jsonResponse({ detail: "Not found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<App />);
+    await user.click(screen.getByRole("tab", { name: /^Create an agreement/i }));
+    await user.click(screen.getByRole("tab", { name: /^Manual input/i }));
+    await user.type(screen.getByLabelText("Agreed specifications"), "Table booking");
+    await user.click(screen.getByRole("button", { name: /Create V1 draft/i }));
+
+    await user.click(await screen.findByRole("tab", { name: /Versions, Share & PDF/i }));
+    expect(await screen.findByText("Version History")).toBeInTheDocument();
+
+    // Version chip for V2 shows compact delta badges even though V2 is approved
+    const v2Chip = screen.getByRole("tab", { name: /^V2\s+Approved/i });
+    expect(v2Chip).toHaveTextContent("+1");
+    expect(v2Chip).toHaveTextContent("~1");
+    expect(v2Chip).toHaveTextContent("−1");
+
+    // V3 selected last -> shows 0 changes vs V2 cleanly
+    expect(await screen.findByText(/No clause edits, additions, or removals compared to V2/i)).toBeInTheDocument();
+
+    // Selecting V2 Approved immediately opens Changes vs V1 (3) with +, -, and kind-change badge
+    await user.click(v2Chip);
+    expect(await screen.findByRole("tab", { name: /Changes vs V1 \(3\)/i })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("+1 added")).toBeInTheDocument();
+    expect(screen.getByText("~1 modified")).toBeInTheDocument();
+    expect(screen.getByText("−1 removed")).toBeInTheDocument();
+    expect(screen.getByText("excluded → included")).toBeInTheDocument();
+    expect(screen.getByText("Online payments excluded")).toBeInTheDocument();
+    expect(screen.getByText("UPI payments enabled")).toBeInTheDocument();
+    expect(screen.getByText("Old retainer INR 5000")).toBeInTheDocument();
+    expect(screen.getByText("Delivery Jan 20")).toBeInTheDocument();
+
+    // Unchanged R1 clause is hidden initially until toggled open
+    expect(screen.queryByText("Table booking included")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Show 1 unchanged/i }));
+    expect(screen.getByText("Table booking included")).toBeInTheDocument();
+
+    // Can still switch cleanly to Full Document view
+    await user.click(screen.getByRole("tab", { name: /Full Document \(3\)/i }));
+    expect(screen.getByText("Included Scope")).toBeInTheDocument();
+    expect(screen.getByText("Deadlines")).toBeInTheDocument();
+  });
 });

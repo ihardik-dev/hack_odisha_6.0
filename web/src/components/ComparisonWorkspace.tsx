@@ -347,7 +347,7 @@ export function ComparisonWorkspace({
                     className={`mode-tab${viewMode === "diff" ? " active" : ""}`}
                     onClick={() => setViewMode("diff")}
                   >
-                    Git Diff ({comparison.rows.filter((r) => r.operation !== "unchanged").length} changes)
+                    Diff ({comparison.rows.filter((r) => r.operation !== "unchanged").length} changes)
                   </button>
                   <button
                     type="button"

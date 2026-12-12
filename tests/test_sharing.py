@@ -553,3 +553,149 @@ class DbApproveTransactionUnitTests(unittest.TestCase):
             with patch("api.db.psycopg.connect", return_value=conn3):
                 with self.assertRaises(db.ConflictError):
                     db.approve_version("a1", 2, 1, "dk_old", {"draft_key": "dk_old"})
+
+
+class VersionCommitDiffTests(unittest.IsolatedAsyncioTestCase):
+    """Adversarial tests ensuring GitHub-commit-style diffs persist after approval across V1 -> V2 -> V3."""
+
+    async def asyncSetUp(self):
+        keys = patch.dict(os.environ, GNANI_API_KEY="test", ADAPTION_API_KEY="test")
+        keys.start()
+        self.addCleanup(keys.stop)
+        self.addCleanup(records.clear)
+
+    async def test_approved_versions_preserve_exact_commit_diffs_across_v1_v2_v3(self):
+        from api.sharing import diff_version_terms
+
+        # Reordering without text/kind changes must yield 0 adds, modifies, or removes.
+        v_a = [
+            SharedTerm(id="R1", kind="included", text="Login required"),
+            SharedTerm(id="R2", kind="excluded", text="Online payments"),
+        ]
+        v_b = [
+            SharedTerm(id="R2", kind="excluded", text="Online payments"),
+            SharedTerm(id="R1", kind="included", text="Login required"),
+        ]
+        reordered = diff_version_terms(v_a, v_b, 1)
+        self.assertEqual((reordered.added_count, reordered.modified_count, reordered.removed_count), (0, 0, 0))
+        self.assertEqual(reordered.unchanged_count, 2)
+
+        def create_v1_mock():
+            async def transport_handler(request: httpx.Request) -> httpx.Response:
+                body = json.loads(request.content)
+                prompt_text = body["messages"][0]["content"]
+                if "Compare a confirmed agreement" in prompt_text:
+                    if "Switch payments to UPI" in json.dumps(body):
+                        return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": json.dumps({
+                            "items": [
+                                {"operation": "include", "target_id": "R2", "kind": "included", "text": "UPI payments enabled", "source_ids": [1]},
+                                {"operation": "remove", "target_id": "R3", "kind": "financial", "text": "Drop old fee", "source_ids": [1]},
+                                {"operation": "add", "target_id": None, "kind": "deadline", "text": "Launch Jan 15", "source_ids": [1]},
+                                {"operation": "question", "target_id": None, "kind": "outside", "text": "Private Razorpay question", "source_ids": [1]},
+                            ]
+                        })}}]})
+                    return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": json.dumps({
+                        "items": [
+                            {"operation": "modify", "target_id": "R4", "kind": "deadline", "text": "Launch Jan 20", "source_ids": [1]},
+                        ]
+                    })}}]})
+                return httpx.Response(200, json={"choices": [{"finish_reason": "stop", "message": {"content": json.dumps({
+                    "items": [
+                        {"kind": "included", "text": "Table booking", "source_ids": [1]},
+                        {"kind": "excluded", "text": "Online payments", "source_ids": [1]},
+                        {"kind": "financial", "text": "Fee INR 10000", "source_ids": [1]},
+                    ]
+                })}}]})
+            return httpx.AsyncClient(transport=httpx.MockTransport(transport_handler))
+
+        async def mock_provider_client():
+            async with create_v1_mock() as client:
+                yield client
+
+        app.dependency_overrides[provider_client] = mock_provider_client
+        self.addCleanup(app.dependency_overrides.pop, provider_client)
+
+        store = FakePhase7Store()
+        with (
+            patch("api.db.db_enabled", return_value=True),
+            patch("api.db.upsert_record", side_effect=store.upsert_record),
+            patch("api.db.confirm_record", side_effect=store.confirm_record),
+            patch("api.db.save_comparison", side_effect=store.save_comparison),
+            patch("api.db.list_agreement_notes", side_effect=store.list_agreement_notes),
+            patch("api.db.get_record", side_effect=store.get_record),
+            patch("api.db.list_versions", side_effect=store.list_versions),
+            patch("api.db.list_approvals", side_effect=store.list_approvals),
+            patch("api.db.approve_version", side_effect=store.approve_version),
+            patch("api.db.save_share_link", side_effect=store.save_share_link),
+            patch("api.db.get_share_link", side_effect=store.get_share_link),
+        ):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as api_client:
+                created_res = await api_client.post("/api/contracts/create", data={"text": "Table booking. Online payments excluded. Fee INR 10000."})
+                self.assertEqual(created_res.status_code, 200, created_res.text)
+                created = created_res.json()
+                aid = created["id"]
+                await api_client.post(f"/api/contracts/{aid}/confirm", json={"revision": created["revision"]})
+
+                # Compare & inline-edit before approving V2
+                v2_diff = (await api_client.post(f"/api/contracts/{aid}/compare", data={"text": "Switch payments to UPI, drop fee, launch Jan 15."})).json()
+                await api_client.patch(
+                    f"/api/contracts/{aid}/diff",
+                    json={"revision": v2_diff["revision"], "changes": [{"id": "R2", "action": "edit", "text": "UPI instant payments enabled", "kind": "included"}]},
+                )
+                share_v2 = (await api_client.post(f"/api/contracts/{aid}/share", json={"version": 2})).json()
+                v2_approved = (await api_client.post(f"/api/share/{share_v2['token']}/approve")).json()
+
+                # Direct approval response, version endpoint, share endpoint, and idempotent re-approve all include V2 vs V1 diff.
+                v2_changes = v2_approved["changes"]
+                self.assertEqual(v2_changes["previous_version"], 1)
+                self.assertEqual(v2_changes["added_count"], 1)
+                self.assertEqual(v2_changes["modified_count"], 1)
+                self.assertEqual(v2_changes["removed_count"], 1)
+                self.assertEqual(v2_changes["unchanged_count"], 1)
+
+                mod_row = next(r for r in v2_changes["rows"] if r["id"] == "R2")
+                self.assertEqual(mod_row["operation"], "modify")
+                self.assertEqual(mod_row["before"]["kind"], "excluded")
+                self.assertEqual(mod_row["after"]["kind"], "included")
+                self.assertEqual(mod_row["after"]["text"], "UPI instant payments enabled")
+
+                rem_row = next(r for r in v2_changes["rows"] if r["id"] == "R3")
+                self.assertEqual(rem_row["operation"], "remove")
+                self.assertEqual(rem_row["before"]["text"], "Fee INR 10000")
+
+                add_row = next(r for r in v2_changes["rows"] if r["id"] == "R4")
+                self.assertEqual(add_row["operation"], "add")
+                self.assertEqual(add_row["after"]["text"], "Launch Jan 15")
+
+                # Outside chatter never leaks into commit diffs
+                self.assertNotIn("Razorpay", json.dumps(v2_changes))
+
+                # Compare V3 against V2 (modifies R4 only) and approve V3
+                v3_diff = (await api_client.post(f"/api/contracts/{aid}/compare", data={"text": "Move launch to Jan 20."})).json()
+                v3_approved = (await api_client.post(f"/api/contracts/{aid}/approve", json={"version": 3, "revision": v3_diff["revision"]})).json()
+                self.assertEqual(v3_approved["changes"]["previous_version"], 2)
+                self.assertEqual(v3_approved["changes"]["modified_count"], 1)
+                self.assertEqual(v3_approved["changes"]["unchanged_count"], 2)
+
+                # History keeps V1 initial (+3), V2 vs V1 (+1 ~1 -1), and V3 vs V2 (~1) intact after approvals!
+                history = (await api_client.get(f"/api/contracts/{aid}/versions")).json()
+                by_ver = {v["version"]: v for v in history["versions"]}
+                self.assertIsNone(by_ver[1]["changes"]["previous_version"])
+                self.assertEqual(by_ver[1]["changes"]["added_count"], 3)
+                self.assertEqual(by_ver[2]["changes"]["previous_version"], 1)
+                self.assertEqual((by_ver[2]["changes"]["added_count"], by_ver[2]["changes"]["modified_count"], by_ver[2]["changes"]["removed_count"]), (1, 1, 1))
+                self.assertEqual(by_ver[3]["changes"]["previous_version"], 2)
+                self.assertEqual((by_ver[3]["changes"]["added_count"], by_ver[3]["changes"]["modified_count"], by_ver[3]["changes"]["removed_count"]), (0, 1, 0))
+
+                # Legacy share link missing `changes` still hydrates diff dynamically when viewed
+                legacy_token = "legacy-tok-v2"
+                legacy_snap = dict(share_v2["version_view"])
+                legacy_snap.pop("changes", None)
+                legacy_row = dict(store.share_links[share_v2["token"]])
+                legacy_row["token"] = legacy_token
+                legacy_row["snapshot_json"] = legacy_snap
+                store.share_links[legacy_token] = legacy_row
+                loaded_legacy = (await api_client.get(f"/api/share/{legacy_token}")).json()
+                self.assertEqual(loaded_legacy["version_view"]["changes"]["previous_version"], 1)
+                self.assertEqual(loaded_legacy["version_view"]["changes"]["modified_count"], 1)
+

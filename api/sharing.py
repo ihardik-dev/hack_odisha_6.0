@@ -26,6 +26,22 @@ class ApprovalInfo(BaseModel):
     verification_note: str
 
 
+class VersionDiffRow(BaseModel):
+    id: str
+    operation: Literal["add", "modify", "remove", "unchanged"]
+    before: SharedTerm | None = None
+    after: SharedTerm | None = None
+
+
+class VersionChanges(BaseModel):
+    previous_version: int | None = None
+    added_count: int = 0
+    modified_count: int = 0
+    removed_count: int = 0
+    unchanged_count: int = 0
+    rows: list[VersionDiffRow] = Field(default_factory=list)
+
+
 class AgreementVersion(BaseModel):
     agreement_id: str
     version: int
@@ -35,6 +51,7 @@ class AgreementVersion(BaseModel):
     terms: list[SharedTerm]
     approval: ApprovalInfo | None = None
     created_at: str | None = None
+    changes: VersionChanges | None = None
 
 
 class VersionHistory(BaseModel):
@@ -129,6 +146,62 @@ def build_approval_info(row: dict[str, Any]) -> ApprovalInfo:
     )
 
 
+def diff_version_terms(
+    previous_terms: list[SharedTerm],
+    current_terms: list[SharedTerm],
+    previous_version: int | None,
+) -> VersionChanges:
+    """Compute a deterministic clause-level diff between two sanitized snapshots."""
+    prev_by_id = {term.id: term for term in previous_terms}
+    curr_by_id = {term.id: term for term in current_terms}
+    rows: list[VersionDiffRow] = []
+    added = modified = removed = unchanged = 0
+
+    for term in current_terms:
+        prev = prev_by_id.get(term.id)
+        if prev is None:
+            rows.append(VersionDiffRow(id=term.id, operation="add", after=term))
+            added += 1
+        elif prev.kind != term.kind or prev.text != term.text:
+            rows.append(VersionDiffRow(id=term.id, operation="modify", before=prev, after=term))
+            modified += 1
+        else:
+            rows.append(VersionDiffRow(id=term.id, operation="unchanged", before=prev, after=term))
+            unchanged += 1
+
+    for prev in previous_terms:
+        if prev.id not in curr_by_id:
+            rows.append(VersionDiffRow(id=prev.id, operation="remove", before=prev))
+            removed += 1
+
+    return VersionChanges(
+        previous_version=previous_version,
+        added_count=added,
+        modified_count=modified,
+        removed_count=removed,
+        unchanged_count=unchanged,
+        rows=rows,
+    )
+
+
+def attach_changes_for_view(
+    view: AgreementVersion,
+    versions: list[AgreementVersion],
+) -> AgreementVersion:
+    """Attach commit diff against the nearest preceding version in sorted history."""
+    prev = max(
+        (candidate for candidate in versions if candidate.version < view.version),
+        key=lambda candidate: candidate.version,
+        default=None,
+    )
+    view.changes = diff_version_terms(
+        prev.terms if prev is not None else [],
+        view.terms,
+        prev.version if prev is not None else None,
+    )
+    return view
+
+
 def build_version_view(
     agreement_id: str,
     version: int,
@@ -209,6 +282,8 @@ def resolve_versions(
             ))
 
     versions.sort(key=lambda item: item.version)
+    for item in versions:
+        attach_changes_for_view(item, versions)
     current_baseline = latest_approved or confirmed_baseline
     return versions, approvals, current_baseline, latest_approved
 
