@@ -1,0 +1,402 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "./App";
+import type {
+  Agreement,
+  AgreementVersion,
+  Comparison,
+  ProposedAgreement,
+  ShareLinkResponse,
+  VersionHistory,
+} from "./api";
+
+function jsonResponse(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const v1Agreement: Agreement = {
+  id: "agr-share",
+  version: 1,
+  revision: 1,
+  status: "draft",
+  source: {
+    kind: "manual",
+    note_id: null,
+    transcript: null,
+    passages: [
+      { id: 1, text: "Table booking requires login.", page: null, start_ms: null, end_ms: null },
+      { id: 2, text: "Online payments excluded.", page: null, start_ms: null, end_ms: null },
+    ],
+  },
+  terms: [
+    { id: "R1", kind: "included", text: "Table booking requires login", source_ids: [1], edited: false },
+    { id: "R2", kind: "excluded", text: "Online payments", source_ids: [2], edited: false },
+  ],
+  outside_agreement: [],
+};
+
+const compV2: Comparison = {
+  agreement_id: "agr-share",
+  base_version: 1,
+  revision: 1,
+  audio_url: "/api/notes/note-v2/audio",
+  note: {
+    kind: "voice",
+    note_id: "note-v2",
+    transcript: null,
+    passages: [
+      { id: 1, text: "Guest booking without login.", page: null, start_ms: 0, end_ms: 3000 },
+      { id: 2, text: "Razorpay ka kitna lagega?", page: null, start_ms: 3000, end_ms: 6000 },
+    ],
+  },
+  rows: [
+    {
+      id: "R1",
+      operation: "modify",
+      before: v1Agreement.terms[0],
+      after: { id: "R1", kind: "included", text: "Guest booking without login", source_ids: [1], edited: false },
+      source_ids: [1],
+      review: "pending",
+    },
+    {
+      id: "R2",
+      operation: "unchanged",
+      before: v1Agreement.terms[1],
+      after: v1Agreement.terms[1],
+      source_ids: [],
+      review: null,
+    },
+  ],
+  outside_agreement: [
+    { operation: "question", target_id: "R2", kind: "outside", text: "Razorpay pricing enquiry", source_ids: [2] },
+  ],
+};
+
+const draftV2: ProposedAgreement = {
+  agreement_id: "agr-share",
+  version: 2,
+  revision: 1,
+  status: "draft",
+  note_id: "note-v2",
+  terms: [
+    { id: "R1", kind: "included", text: "Guest booking without login", source_ids: [1], edited: false, source: "note" },
+    { id: "R2", kind: "excluded", text: "Online payments", source_ids: [2], edited: false, source: "baseline" },
+  ],
+};
+
+describe("ScopeDiff Phase 6A (Part 3)", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    window.history.pushState({}, "", "/");
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.history.pushState({}, "", "/");
+  });
+
+  it("manages versions, PDF links, sanitized client share view, link approval, and V2->V3 progression", async () => {
+    const user = userEvent.setup();
+    let v2Approved = false;
+    let hasComparison = false;
+
+    const v1View: AgreementVersion = {
+      agreement_id: "agr-share",
+      version: 1,
+      revision: 1,
+      status: "confirmed",
+      label: "V1 Confirmed Baseline (Not Client Approved)",
+      terms: [
+        { id: "R1", kind: "included", text: "Table booking requires login", edited: false },
+        { id: "R2", kind: "excluded", text: "Online payments", edited: false },
+      ],
+      approval: null,
+      created_at: "2026-12-12T10:00:00Z",
+    };
+
+    const v2DraftView: AgreementVersion = {
+      agreement_id: "agr-share",
+      version: 2,
+      revision: 1,
+      status: "draft",
+      label: "V2 Draft (Not Approved)",
+      terms: [
+        { id: "R1", kind: "included", text: "Guest booking without login", edited: false },
+        { id: "R2", kind: "excluded", text: "Online payments", edited: false },
+      ],
+      approval: null,
+      created_at: null,
+    };
+
+    const v2ApprovedView: AgreementVersion = {
+      ...v2DraftView,
+      status: "approved",
+      label: "V2 Approved",
+      approval: {
+        version: 2,
+        decision: "approved",
+        channel: "link",
+        recorded_at: "2026-12-12T10:15:00Z",
+        verification_note: "Approved via share link without login; link clicker identity is not verified.",
+      },
+      created_at: "2026-12-12T10:15:00Z",
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/contracts/create") {
+        return jsonResponse(v1Agreement);
+      }
+      if (url === "/api/contracts/agr-share/confirm") {
+        return jsonResponse({ ...v1Agreement, status: "confirmed" });
+      }
+      if (url === "/api/contracts/agr-share/compare") {
+        hasComparison = true;
+        return jsonResponse(compV2);
+      }
+      if (url === "/api/contracts/agr-share/diff") {
+        return hasComparison
+          ? jsonResponse(compV2)
+          : jsonResponse({ detail: "Compare a voice note first." }, 404);
+      }
+      if (url === "/api/contracts/agr-share/draft") {
+        if (v2Approved) {
+          return jsonResponse({ detail: "No unapproved draft exists." }, 409);
+        }
+        return hasComparison
+          ? jsonResponse(draftV2)
+          : jsonResponse({ detail: "Compare a voice note first." }, 404);
+      }
+      if (url === "/api/contracts/agr-share/versions") {
+        const hist: VersionHistory = v2Approved
+          ? {
+              agreement_id: "agr-share",
+              current_baseline_version: 2,
+              latest_approved_version: 2,
+              versions: [v1View, v2ApprovedView],
+              approvals: [v2ApprovedView.approval!],
+            }
+          : {
+              agreement_id: "agr-share",
+              current_baseline_version: 1,
+              latest_approved_version: null,
+              versions: hasComparison ? [v1View, v2DraftView] : [v1View],
+              approvals: [],
+            };
+        return jsonResponse(hist);
+      }
+      if (url === "/api/contracts/agr-share/share" && init?.method === "POST") {
+        const res: ShareLinkResponse = {
+          token: "tok-v2",
+          share_url: "/api/share/tok-v2",
+          pdf_url: "/api/share/tok-v2/pdf",
+          approve_url: "/api/share/tok-v2/approve",
+          superseded: false,
+          version_view: v2Approved ? v2ApprovedView : v2DraftView,
+        };
+        return jsonResponse(res);
+      }
+      if (url === "/api/share/tok-v2" && !init?.method) {
+        return jsonResponse({
+          token: "tok-v2",
+          share_url: "/api/share/tok-v2",
+          pdf_url: "/api/share/tok-v2/pdf",
+          approve_url: "/api/share/tok-v2/approve",
+          superseded: false,
+          version_view: v2Approved ? v2ApprovedView : v2DraftView,
+        });
+      }
+      if (url === "/api/share/tok-v2/approve" && init?.method === "POST") {
+        v2Approved = true;
+        return jsonResponse(v2ApprovedView);
+      }
+      return jsonResponse({ detail: "Not found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<App />);
+    await user.click(screen.getByRole("tab", { name: /^Create an agreement/i }));
+    await user.click(screen.getByRole("tab", { name: /^Manual input/i }));
+    await user.type(screen.getByLabelText("Agreed specifications"), "Table booking requires login.");
+    await user.click(screen.getByRole("button", { name: /Create V1 draft/i }));
+
+    await user.click(await screen.findByRole("button", { name: /Confirm V1 baseline/i }));
+    await user.click(await screen.findByRole("button", { name: /Compare voice note/i }));
+    const wav = new File([new Uint8Array([1, 2])], "note2.wav", { type: "audio/wav" });
+    await user.upload(screen.getByLabelText("Comparison audio file"), wav);
+    await user.click(screen.getByRole("button", { name: /Compare with baseline/i }));
+
+    await user.click(await screen.findByRole("button", { name: /Share, PDF & Approve/i }));
+    expect(await screen.findByText("Version History")).toBeInTheDocument();
+
+    // PDF link targets V2 cleanly & no approvals yet
+    const pdfLink = screen.getByRole("link", { name: /Download PDF/i });
+    expect(pdfLink).toHaveAttribute("href", "/api/contracts/agr-share/pdf?version=2");
+    expect(screen.getByText(/No client approvals recorded yet/i)).toBeInTheDocument();
+
+    // Generate share link & open client view
+    await user.click(screen.getByRole("button", { name: /Share V2/i }));
+    const urlInput = await screen.findByLabelText("Share URL");
+    expect(urlInput).toHaveValue(`${window.location.origin}/share/tok-v2`);
+
+    await user.click(screen.getByRole("button", { name: /Open client view/i }));
+    expect(await screen.findByText(/ScopeDiff · Shared Agreement/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Download PDF/i })).toHaveAttribute("href", "/api/share/tok-v2/pdf");
+    // Privacy check: zero outside chatter or audio player in client view
+    expect(screen.queryByText(/Razorpay/i)).not.toBeInTheDocument();
+    expect(document.querySelector("audio")).toBeNull();
+
+    // Client approves V2 via share link
+    await user.click(screen.getByRole("button", { name: /Approve V2/i }));
+    expect(await screen.findByText(/Client decision: approved \(V2\)/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Approve V2/i })).not.toBeInTheDocument();
+
+    // Return to workspace: topbar shows V2 Approved, V1 has no Approve button, Compare tab targets V2->V3
+    await user.click(screen.getByRole("button", { name: /Back to workspace/i }));
+    expect((await screen.findAllByText("V2 Approved")).length).toBeGreaterThan(0);
+    expect(screen.getByText("via link")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: /^V1\s+Baseline/i }));
+    expect(screen.getByText("Table booking requires login")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Approve V1/i })).not.toBeInTheDocument();
+
+    // Switching to Compare tab is now ready to compare against V2 for V3
+    await user.click(screen.getByRole("tab", { name: /Compare & V3 Draft/i }));
+    expect(await screen.findByText(/Compare a voice note against V2/i)).toBeInTheDocument();
+  });
+
+  it("renders direct /share/:token entry cleanly for superseded links and 404 tokens", async () => {
+    window.history.pushState({}, "", "/share/tok-stale");
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/share/tok-stale") {
+        return jsonResponse({
+          token: "tok-stale",
+          share_url: "/api/share/tok-stale",
+          pdf_url: "/api/share/tok-stale/pdf",
+          approve_url: "/api/share/tok-stale/approve",
+          superseded: true,
+          version_view: {
+            agreement_id: "agr-1",
+            version: 2,
+            revision: 1,
+            status: "draft",
+            label: "V2 Draft (Not Approved)",
+            terms: [{ id: "R1", kind: "included", text: "Table booking", edited: false }],
+            approval: null,
+            created_at: null,
+          },
+        });
+      }
+      return jsonResponse({ detail: "Share link not found or expired." }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { unmount } = render(<App />);
+    expect(await screen.findByText(/This snapshot is outdated/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Approve/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Back to workspace/i })).not.toBeInTheDocument();
+    unmount();
+
+    window.history.pushState({}, "", "/share/tok-missing");
+    render(<App />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Share link not found/i);
+  });
+
+  it("handles direct V1 approval unlocking Compare and surfaces 409 approval conflicts", async () => {
+    const user = userEvent.setup();
+    let v1Approved = false;
+    let conflictOnApprove = true;
+
+    const v1Draft: AgreementVersion = {
+      agreement_id: "agr-share",
+      version: 1,
+      revision: 1,
+      status: "draft",
+      label: "V1 Draft (Not Approved)",
+      terms: [{ id: "R1", kind: "included", text: "Table booking requires login", edited: false }],
+      approval: null,
+      created_at: null,
+    };
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/contracts/create") {
+        return jsonResponse(v1Agreement);
+      }
+      if (url === "/api/contracts/agr-share/versions") {
+        return jsonResponse({
+          agreement_id: "agr-share",
+          current_baseline_version: v1Approved ? 1 : null,
+          latest_approved_version: v1Approved ? 1 : null,
+          versions: [
+            v1Approved
+              ? {
+                  ...v1Draft,
+                  status: "approved",
+                  label: "V1 Approved",
+                  approval: {
+                    version: 1,
+                    decision: "approved",
+                    channel: "direct",
+                    recorded_at: "2026-12-12T11:00:00Z",
+                    verification_note: "Recorded without login; approver identity is not verified.",
+                  },
+                }
+              : v1Draft,
+          ],
+          approvals: v1Approved
+            ? [
+                {
+                  version: 1,
+                  decision: "approved",
+                  channel: "direct",
+                  recorded_at: "2026-12-12T11:00:00Z",
+                  verification_note: "Recorded without login; approver identity is not verified.",
+                },
+              ]
+            : [],
+        });
+      }
+      if (url === "/api/contracts/agr-share/approve" && init?.method === "POST") {
+        if (conflictOnApprove) {
+          conflictOnApprove = false;
+          return jsonResponse({ detail: "The draft changed. Reload the latest version before approving." }, 409);
+        }
+        v1Approved = true;
+        return jsonResponse({
+          ...v1Draft,
+          status: "approved",
+          label: "V1 Approved",
+          approval: {
+            version: 1,
+            decision: "approved",
+            channel: "direct",
+            recorded_at: "2026-12-12T11:00:00Z",
+            verification_note: "Recorded without login; approver identity is not verified.",
+          },
+        });
+      }
+      return jsonResponse({ detail: "Not found" }, 404);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<App />);
+    await user.click(screen.getByRole("tab", { name: /^Create an agreement/i }));
+    await user.click(screen.getByRole("tab", { name: /^Manual input/i }));
+    await user.type(screen.getByLabelText("Agreed specifications"), "Table booking.");
+    await user.click(screen.getByRole("button", { name: /Create V1 draft/i }));
+
+    await user.click(await screen.findByRole("tab", { name: /Versions, Share & PDF/i }));
+    await user.click(await screen.findByRole("button", { name: /Approve V1/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/draft changed/i);
+
+    await user.click(screen.getByRole("button", { name: /Approve V1/i }));
+    await waitFor(() => expect(screen.getAllByText("V1 Approved").length).toBeGreaterThan(0));
+    expect(screen.getByRole("tab", { name: /Compare & V2 Draft/i })).toBeInTheDocument();
+  });
+});
