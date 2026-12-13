@@ -1,72 +1,150 @@
-# ScopeDiff
+# Verbatim
 
-A HackOdisha 6.0 project that turns Hinglish client voice notes into reviewable scope changes. Freelancers compare requests against the approved brief, attach source audio, and send a proposal for client approval.
+**Turn client conversations into living agreements.**
 
-## Run the voice API
+A **HackOdisha 6.0** project that turns Hinglish and English client voice notes, contract PDFs, and typed specs into structured, source-cited agreements with Git-style scope diffs, versioned client approvals, shareable review links, and PDF exports.
 
-From the repository root in PowerShell, use Python 3.14 and set up the local environment once.
+---
+
+## Why Verbatim? (The Problem)
+
+Freelancers and small service teams constantly deal with clients who send long voice notes, drop feature requests across chats, and blur what was originally agreed upon:
+
+- [How do you handle clients who prefer sending long voice notes? (`r/freelance`)](https://www.reddit.com/r/freelance/comments/1uqoptb/how_do_you_handle_clients_who_prefer_sending_long/)
+- [Client keeps asking for more and more features (`r/freelance`)](https://www.reddit.com/r/freelance/comments/1o7e5c0/client_keeps_asking_for_more_and_more_features/)
+- [Half my project scope lives in WhatsApp voice notes (`r/smallbusinessowner`)](https://www.reddit.com/r/smallbusinessowner/comments/1tuqsxq/half_my_project_scope_lives_in_whatsapp_voice/)
+
+Verbatim turns unstructured conversations into a single source of truth—so every clause, exclusion, and scope change traces back to the exact timestamp or PDF page where it came from.
+
+---
+
+## Core Features
+
+- **Create an Agreement (V1 Baseline)**
+  - Start from a **voice note** (`WAV`, `MP3`, `M4A`, `WebM`—upload, record in-browser, or reuse a note), a **contract PDF** (up to 100 pages / 60,000 characters with page citations), or **manual specifications**.
+  - Clauses are automatically categorized into **Included Scope**, **Excluded from Scope**, and **Others / Outside agreement**.
+  - Every clause carries clickable `S#` source citations linked to its transcript passage, PDF page, or audio playback clip.
+  - Edit, add, remove, or recategorize clauses before freezing **V1**.
+
+- **Git-Style Scope Diff & Versioning**
+  - Compare any follow-up voice note, updated PDF, or typed request against the current approved baseline.
+  - Review every proposed change (`added`, `modified`, `removed`) side by side: **Accept**, **Edit** wording/category, or **Dismiss** individual items.
+  - Preview the resulting draft (`V2 Draft`, `V3 Draft`, etc.) and track per-version diffs and sources across the entire agreement history.
+
+- **Client Share Links, One-Click Approval & PDF Export**
+  - Generate read-only `/share/{token}` review links pinned to a specific version or draft.
+  - Clients can inspect clauses, verify source citations, download a formatted PDF, and approve directly—recording version, timestamp, and approval channel (`direct` or `link`).
+  - Viewing, sharing, or downloading a draft never counts as approval.
+
+- **Summarise a Conversation & Ask AI**
+  - Transcribe Hinglish/English audio (via Gnani `transliterate` or `codemix` modes) with quiet-point audio splitting for longer recordings.
+  - Extract transcripts, English translations, summaries, decisions, action items, and open questions.
+  - Ask grounded follow-up questions against any voice note or agreement with source citations.
+
+---
+
+## Tech Stack
+
+- **Frontend:** React 19, TypeScript, Vite, Lucide Icons, Vitest (`web/`)
+- **Backend:** FastAPI, Pydantic, PyMuPDF (PDF extraction & export), `imageio-ffmpeg` (`api/`)
+- **Speech & LLM:** Gnani Speech-to-Text + Adaption (`qwen3.5-397b` default)
+- **Database & Object Storage:** Neon Postgres (`psycopg`) + Neon Object Storage (`boto3` S3-compatible)
+- **Deployment:** Multi-stage Docker (`Dockerfile` + `railway.toml`) serving `web/dist` and `/api/*` from a single FastAPI app
+
+---
+
+## Local Setup
+
+### 1. Prerequisites
+
+- **Python 3.12+**
+- **Node.js 20+** (for building/running `web/`)
+- Keys & credentials for Gnani, Adaption, Neon Postgres, and Neon Object Storage (S3)
+
+### 2. Configure Environment Variables
+
+Copy `.env.example` to `.env` in the repository root and fill in your credentials:
+
+```env
+GNANI_API_KEY=
+ADAPTION_API_KEY=
+ADAPTION_MODEL=qwen3.5-397b
+
+# Neon Postgres
+DATABASE_URL=
+DATABASE_URL_POOLED=
+
+# Neon Object Storage (S3-compatible)
+AWS_ENDPOINT_URL_S3=
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+S3_BUCKET=
+AWS_REGION=us-east-1
+```
+
+### 3. Run Locally (Development)
+
+**Backend (PowerShell):**
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
-if (!(Test-Path .env)) { Copy-Item .env.example .env }
-```
-
-Set `GNANI_API_KEY` and `ADAPTION_API_KEY` in `.env`. Start the server with the command below.
-
-```powershell
 .\.venv\Scripts\python -m uvicorn api.main:app --reload
 ```
 
-Open [Swagger](http://127.0.0.1:8000/docs), expand **POST /api/analyze**, click **Try it out**, select a short voice note and click **Execute**. The response includes the transcript, English translation, summary, decisions, action items, questions and unresolved points.
+**Frontend (in a second terminal):**
 
-- Upload up to 10 MB and five minutes. FFmpeg converts the audio to mono WAV for Gnani. Adaption receives the transcript for Qwen analysis.
-- Select `transliterate` for Latin letters or `codemix` for Hindi script mixed with English. The API splits longer notes at quiet points into clips of up to 30 seconds. Use `timed=true` for Gnani batch processing in codemix mode with timestamps, which can take several minutes.
-- Use **POST /api/transcribe** for audio alone or **POST /api/summarize** with a JSON body such as `{"transcript":"Kal milte hain."}` for text alone.
-- Run offline checks with `.\.venv\Scripts\python -m unittest discover -s tests`.
-
-## Create and review an agreement
-
-In Swagger, open **POST /api/contracts/create**. Fill exactly one field and leave the others empty.
-
-| Field | Input |
-| --- | --- |
-| `file` | Upload a voice note or a searchable PDF up to 10 MB. |
-| `note_id` | Reuse the full transcript and audio returned by a previous analysis or transcription in this session. |
-| `text` | Type the original specifications, including any exclusions, budget and deadline. |
-
-Use **POST /api/contracts/extract** for a PDF preview with page numbers. Locked or scanned documents may require manual entry. The PDF limit is 100 pages and 60,000 extracted characters. For JSON input, **POST /api/contracts/structure** accepts `{"text":"Table booking is included. Online payments are excluded."}`.
-
-1. Check the draft's `terms` and `outside_agreement`. Match each item's `source_ids` to `source.passages`. Replay a recording at `GET /api/notes/{note_id}/audio`.
-2. Use **PATCH /api/contracts/{agreement_id}** with the returned `id` and current `revision`. The Swagger example edits R1. Omit a term's ID to add it or put an existing ID in `remove` to delete it. Use kind `outside` to set an item aside.
-3. Send the latest revision, for example `{"revision":2}`, to **POST /api/contracts/{agreement_id}/confirm** to freeze V1. Client approval is a separate later step. Reload with **GET /api/contracts/{agreement_id}**.
-
-Run a single server process. It holds the 20 most recent sources, their drafts and any normalized recordings in memory. Older entries expire on eviction. Restarts and development reloads clear all records. Treat IDs as private because anyone with the ID can access the associated record.
-
-## Compare a later voice note
-
-1. After confirming V1, open **POST /api/contracts/{agreement_id}/compare**. Supply either a new audio file or a saved `note_id`. To use timed evidence, first transcribe with `timed=true` and reuse that ID.
-2. **GET /api/contracts/{agreement_id}/diff** returns the current comparison. Each row has a stable ID, operation, before and after terms, and review state. Match row and outside-item `source_ids` to `note.passages`. Use `audio_url` to replay the note. Original term citations refer to the baseline.
-3. **PATCH /api/contracts/{agreement_id}/diff** accepts the current comparison revision and a list of decisions. For example, if R2 is modified and R7 is added, send the following body.
-
-```json
-{
-  "revision": 1,
-  "changes": [
-    {"id": "R2", "action": "edit", "text": "Guests may book without an account."},
-    {"id": "R7", "action": "dismiss"}
-  ]
-}
+```powershell
+cd web
+npm install
+npm run dev
 ```
 
-Use `accept` to keep a proposal as written. Editing accepts the revised wording and can correct the proposed `kind`. Dismissal restores the previous clause or drops the addition. A rejected batch of edits leaves every row intact.
+- Web UI: `http://localhost:5173` (Vite proxies `/api` and `/health` to `http://127.0.0.1:8000`)
+- FastAPI Swagger docs: `http://127.0.0.1:8000/docs`
 
-4. **GET /api/contracts/{agreement_id}/draft** previews V2. It includes pending and accepted changes. Changing an exclusion requires explicit acceptance or editing. Questions, unresolved conflicts and unrelated remarks stay in `outside_agreement` on the diff. V1 remains the baseline.
+### 4. Run as a Single Production App
 
-There is one active comparison per agreement. Reusing the same note ID reopens it. To replace it with a different note, pass the current diff revision as `replace_revision`. Each comparison starts from V1. If inference fails after transcription, retry with the returned `detail.note_id`.
+Build the frontend and serve everything through FastAPI:
 
-## Planned layout
+```powershell
+cd web
+npm ci
+npm run build
+cd ..
+.\.venv\Scripts\python -m uvicorn api.main:app --host 0.0.0.0 --port 8000
+```
 
-- `web/` — React, TypeScript, and Vite
-- `api/` — FastAPI, Gnani speech-to-text and extraction, and Neon PostgreSQL
-- `fixtures/` — Synthetic café demo data
+### 5. Deploy on Railway
+
+The repository includes `Dockerfile` and `railway.toml` configured for single-container deployment:
+
+1. Connect the repository in Railway.
+2. Add the environment variables from `.env.example` in Railway **Variables**.
+3. Generate a public domain in Railway **Networking**—the healthcheck runs against `/health`.
+
+---
+
+## Running Tests
+
+**Backend (unittest):**
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+**Frontend (Vitest):**
+
+```powershell
+cd web
+npm test
+```
+
+---
+
+## Project Layout
+
+- `api/` — FastAPI app (`main.py`), agreements & versioning (`agreements.py`, `contracts.py`), diff engine (`comparison.py`), sharing & PDF export (`sharing.py`, `pdf.py`), speech/LLM providers (`speech.py`, `summary.py`, `qa.py`, `providers.py`), and Neon persistence (`db.py`, `storage.py`)
+- `web/` — React + TypeScript + Vite SPA
+- `tests/` — Backend unit and integration tests
+- `Dockerfile`, `.dockerignore`, `railway.toml` — Production build and Railway deployment config
